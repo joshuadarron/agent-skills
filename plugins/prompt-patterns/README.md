@@ -1,6 +1,6 @@
 # prompt-patterns
 
-Ten reusable thinking prompts packaged as skills. Call one by name in plain language ("rival test this plan", "scorecard these three options", "run a roundtable on this") and Claude fills the template from the conversation instead of you pasting it.
+Reusable thinking prompts packaged as skills. Call one by name in plain language ("rival test this plan", "scorecard these three options", "run a roundtable on this", "put a research team on this") and Claude fills the template from the conversation instead of you pasting it.
 
 | Job | Skill | What it does |
 | --- | --- | --- |
@@ -9,6 +9,7 @@ Ten reusable thinking prompts packaged as skills. Call one by name in plain lang
 | Make a decision | `roundtable` | A committee of persona agents (7 standing seats + 2 guests, one agent each, mixed models) researches, debates, votes, and gets a cold read |
 | Make a decision | `scorecard` | 1 to 10 grid per priority, tradeoffs, and what would make each option win |
 | Make a decision | `consultant` | Interview first (one question at a time), recommend second |
+| Research | `research-team` | A lead plans and writes; scoped researchers, a skeptic and an independent verifier each do one job |
 | Plan | `backward-planner` | Work back from the finish line to milestones and today's one action |
 | Learn | `eighty-twenty-shortcut` | The 20% that drives most results, as a 30-day plan with tracking |
 | Learn | `blind-spot-finder` | Dump your notes, get misconceptions and gaps back, plus one teaching question |
@@ -22,13 +23,16 @@ Run these in one chat so each step inherits the last one's context.
 | Job | Chain |
 | --- | --- |
 | New project | backward-planner, then failure-forecast, then rival-test |
-| Big decision | consultant, then roundtable, then scorecard on the finalists |
+| Big decision | research-team for the facts, then roundtable to debate them, then scorecard on the finalists |
 | New skill | eighty-twenty-shortcut, then three-levels per hard concept, then blind-spot-finder after week one |
 | Content | draft it yourself, then sharp-edit, then rival-test on the core claim |
 
-## Roundtable
+## The two multi-agent skills
 
-`roundtable` is the heavy one. It needs a subagent tool (Claude Code, or a Claude session that can spawn agents). It builds a fact base, seats one agent per persona on mixed models, runs an independent research round, a cross-examination and ballot round, a cold read of the recommendation, and a chair's report of who said what and why. Without subagents it runs the seats as sequential passes and flags that the views are correlated.
+`roundtable` and `research-team` both need a subagent tool (Claude Code, or a Claude session that can spawn agents). Without one they run their roles as sequential passes and say so.
+
+- **roundtable** answers "what should we do?" It builds a fact base, seats one agent per persona on mixed models, runs an independent research round, a cross-examination and ballot round, a cold read, and a chair's report of who said what and why.
+- **research-team** answers "what is true?" A lead writes a protocol before searching, scales the team to the question, gives each researcher a full task spec (objective, boundaries, sources, output file, budget), then runs a clean-context skeptic (competing hypotheses, disconfirming evidence) and a clean-context verifier that checks every load-bearing claim against its source. Only the lead writes the answer.
 
 ## Install in Claude
 
@@ -38,7 +42,7 @@ Run these in one chat so each step inherits the last one's context.
 ## Install in Claude Code
 
 ```
-npx skills add <this repo> --skill roundtable --skill rival-test -a claude-code -g
+npx skills add <this repo> --skill roundtable --skill research-team -a claude-code -g
 ```
 
 Add a `--skill` flag per skill you want. `npx skills update` pulls newer versions later.
