@@ -19,6 +19,11 @@
       "name": "dev-swarm",
       "source": "./plugins/dev-swarm",
       "description": "On-demand development swarm: routes, plans, fans out worktree workers, gates, reviews and integrates"
+    },
+    {
+      "name": "prompt-patterns",
+      "source": "./plugins/prompt-patterns",
+      "description": "Ten reusable thinking prompts: stress-test, decide, plan, learn, edit. Roundtable runs a persona-agent committee"
     }
   ]
 }

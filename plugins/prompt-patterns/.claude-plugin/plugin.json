@@ -1,0 +1,9 @@
+{
+  "name": "prompt-patterns",
+  "version": "1.0.0",
+  "description": "Ten reusable thinking prompts (rival-test, failure-forecast, roundtable, scorecard, consultant, backward-planner, eighty-twenty-shortcut, blind-spot-finder, three-levels, sharp-edit). Roundtable runs a persona-agent committee.",
+  "author": {
+    "name": "Joshua Phillips"
+  },
+  "license": "MIT"
+}
