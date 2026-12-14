@@ -1,0 +1,9 @@
+{
+  "name": "gtm-writing",
+  "version": "1.0.0",
+  "description": "GTM writing skills. opinion-essay plans, drafts and reviews opinion essays for developers and technical buyers, with hard rules and a review checklist grounded in research.",
+  "author": {
+    "name": "Joshua Phillips"
+  },
+  "license": "MIT"
+}
