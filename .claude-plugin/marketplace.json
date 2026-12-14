@@ -23,7 +23,12 @@
     {
       "name": "prompt-patterns",
       "source": "./plugins/prompt-patterns",
-      "description": "Ten reusable thinking prompts: stress-test, decide, plan, learn, edit. Roundtable runs a persona-agent committee"
+      "description": "Eleven reusable thinking prompts: stress-test, decide, research, plan, learn, edit. Roundtable runs a persona-agent committee"
+    },
+    {
+      "name": "gtm-writing",
+      "source": "./plugins/gtm-writing",
+      "description": "GTM writing skills: a research-backed opinion-essay skill for developer and technical-buyer audiences"
     }
   ]
 }
