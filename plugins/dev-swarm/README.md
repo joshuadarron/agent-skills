@@ -1,6 +1,6 @@
 # dev-swarm
 
-An on-demand development swarm for Claude Code. One session acts as the lead: it decides how much parallelism a task deserves, spins up workers in isolated git worktrees for that task only, gates and reviews their output, and integrates it onto a branch for a human to merge.
+An on-demand development swarm for Claude Code. One session acts as the lead: it decides how much parallelism a task deserves, spins up workers in git worktrees for that task only, and ends at an integration branch and a PR for a human to merge.
 
 Most tasks never fan out. The skill routes each request to the lowest tier that fits:
 
@@ -11,54 +11,100 @@ Most tasks never fan out. The skill routes each request to the lowest tier that 
 | 2. Write fan-out | Worktree workers with disjoint file ownership, gates, review, integration |
 | 3. Hosted handoff | Plan and ledger only, then stop for a hosted runner |
 
-No agent ever merges to the default branch. Runs end at an integration branch and a PR.
+No agent ever merges to the default branch.
+
+## How it is split
+
+The model does the judgment. A script does everything that has one right answer.
+
+| Part | File | In context |
+|------|------|------------|
+| Routing and rules | `skills/dev-swarm/SKILL.md` | When the skill triggers (about 340 words) |
+| Tier 2 procedure | `skills/dev-swarm/references/run.md` | Only when a run reaches tier 2 |
+| Orchestrator | `skills/dev-swarm/scripts/swarm.py` | Never. It is executed, and prints one line of JSON per step |
+
+The lead writes the plan, the context each worker needs, the review and the call after each wave. `swarm.py` validates the plan, creates branches and worktrees, gates each task, integrates each wave, keeps the ledger and tells the lead what to do next.
 
 ## Install in Claude Code
 
 ```
-npx skills add <this repo> --skill dev-swarm -a claude-code -g
+/plugin marketplace add joshuadarron/claude-plugins
+/plugin install dev-swarm@joshuadarron-plugins
 ```
 
-Or add this repo as a plugin marketplace and install `dev-swarm`.
+Or: `npx skills add joshuadarron/claude-plugins --skill dev-swarm -a claude-code -g`
 
-Works best alongside the `dev-standards` plugin: workers follow `code-taste` and the reviewer applies `pr-review` when they are installed.
+Works alongside the `dev-standards` plugin: the reviewer applies `pr-review` and `code-taste` when they are installed.
 
 ## Prerequisites in the target repo
 
-- A runnable test command with a passing, non-flaky baseline. Without one, the skill will not run tier 2.
-- Git worktrees available. Gitignored files workers need (such as `.env`) must be copied into each worktree.
+- Python 3.9 or later and git 2.31 or later.
+- A runnable test command with a passing, non-flaky baseline. Without one, `start` refuses and the skill stays at tier 0 or 1.
+- Test artifacts are gitignored. The gate fails a task whose worktree has uncommitted or untracked files.
+- If workers need gitignored files (`node_modules`, `.env`), set `commands.setup` in the plan. It runs in each new worktree with `SWARM_ROOT` pointing at the main checkout.
 - Optional: `gh` for opening the final PR.
 
-## How a run works
+## Commands
 
-1. **Route**: pick tier 0 to 3 and say why.
-2. **Preflight**: clean tree, test command found, baseline run twice to catch flaky tests.
-3. **Plan**: tasks with owned files, a check command, dependencies and waves. Approved by you in `approve` mode.
-4. **Fan out**: up to 3 workers per wave (5 max), each in its own worktree and branch.
-5. **Gate**: the lead re-runs every check itself. Failures go back to the worker, up to 3 attempts.
-6. **Review and triage**: a read-only reviewer approves or requests changes, with one round of rebuttal, and flags anything that needs a human.
-7. **Integrate and judge**: merge in dependency order with the full suite after each merge, then continue, replan, finish or stop.
+All take the run id as their first argument and run from the repository root.
+
+| Command | What it does |
+|---------|--------------|
+| `validate` | Checks `plan.json`: ids, checks, wave sizes, dependencies, and that no file belongs to two tasks in one wave |
+| `start` | Requires a clean tree, runs the test command twice, refuses a red or flaky baseline, creates `swarm/<run-id>/integration` and commits the ledger |
+| `fanout` | Creates one worktree per ready task from the integration tip (`swarm/<run-id>/<task>`) and writes each worker brief. Also reopens tasks that were sent back |
+| `gate <task>` | Fails uncommitted work, an empty branch, files outside the task's `owns`, a failing check or failing lint |
+| `review <task> <verdict>` | Records the reviewer's verdict, findings and `needs_human` flag |
+| `integrate` | Merges the approved tasks and runs build and test once for the wave. On failure, retests one task at a time and sends back the ones that break |
+| `replan` | Swaps tasks nobody has started for the ones in an edited `plan.json` |
+| `resume` | Makes an interrupted run safe to continue. Uncommitted work is saved as a snapshot commit, never deleted |
+| `status` | Prints task states and the next steps |
+| `note "<text>"` | Appends the lead's decision to `progress.md` |
+| `close <outcome>` | Removes clean worktrees, commits the ledger and prints the PR head and base |
+
+## Design notes
+
+- **Test runs.** A three-task wave costs three full suite runs: two for the baseline and one at integration. Workers and gates run only the task's own check. The suite never runs twice on the same code.
+- **No reverts.** A merge that fails the suite is reset before it enters the branch history, so merging the fixed branch later brings all of its commits.
+- **Worktrees.** They live in `.swarm/worktrees/<run-id>/<task>` and are created by the script from the integration branch, so a worker always has the spec and every earlier wave. They do not depend on the harness's `worktree.baseRef` setting.
+- **Gated commit.** Integration refuses a branch that moved after its gate.
 
 ## The ledger
 
-All run state lives in `.swarm/<run-id>/` on the integration branch:
+All run state lives in `.swarm/<run-id>/` and is committed on the integration branch:
 
 ```
-run.json          run state, the source of truth (schema_version 1)
+plan.json         the lead's plan
+run.json          run state, the source of truth (schema_version 2)
 spec.md           goal, acceptance criteria, decisions with reasons
-progress.md       human-readable log
-tasks/<id>.md     task brief plus worker report
-logs/<id>-<n>.log full check output per attempt
+progress.md       timestamped log
+tasks/<id>.md     worker briefs
+logs/             full command output per attempt (not committed)
 report.md         final summary
 ```
 
-The ledger is the contract with the future hosted swarm. Any breaking change to `run.json` bumps `schema_version`.
+`run.json` is the contract with a future hosted runner. Any breaking change bumps `schema_version`.
 
-## Modes
+## Tests
 
-- `approve` (default): you approve the plan, any replan and the final PR.
-- `auto`: no approval stops, still ends at a PR.
+```
+python3 plugins/dev-swarm/tests/skills/dev-swarm/scripts/test_swarm.py
+```
+
+The tests drive the CLI against throwaway git repositories. They live outside the skill folder so they are not packaged.
 
 ## Releasing changes
 
 Edit the skill, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skill and fails the PR if the version wasn't bumped. Merging to master publishes a `dev-swarm-v<version>` release with the ZIP attached.
+
+## Changes in 0.2.0
+
+Thanks to u/Jargster on r/ClaudeCoding for the review that prompted this release.
+
+- Moved orchestration out of the prompt and into `scripts/swarm.py`. `SKILL.md` went from about 2,100 words to about 340.
+- Fixed branch names. `swarm/<run-id>` and `swarm/<run-id>/t1` cannot both exist in git; the integration branch is now `swarm/<run-id>/integration`.
+- Workers now start from the integration tip with the ledger committed, instead of wherever the harness based its worktree.
+- The gate now fails uncommitted work and empty branches.
+- Replaced revert-on-failure with reset-before-commit, which fixes re-merging a reworked branch.
+- `resume` keeps unfinished work instead of recreating worktrees.
+- Cut full suite runs for a three-task wave from 11 to 3.
