@@ -1,0 +1,341 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#061f1a"/>
+      <stop offset="55%" stop-color="#0b3b2e"/>
+      <stop offset="100%" stop-color="#062a24"/>
+    </linearGradient>
+    <radialGradient id="glow-left" cx="18%" cy="30%" r="55%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.20"/>
+      <stop offset="60%" stop-color="#059669" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-right" cx="86%" cy="68%" r="55%">
+      <stop offset="0%" stop-color="#6ee7b7" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mark-aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.50"/>
+      <stop offset="45%" stop-color="#059669" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="text-shade" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#062a24" stop-opacity="0.85"/>
+      <stop offset="70%" stop-color="#062a24" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#062a24" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="mark-glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2.4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="400" fill="url(#bg)"/>
+  <rect width="1200" height="400" fill="url(#glow-left)"/>
+  <rect width="1200" height="400" fill="url(#glow-right)"/>
+  <g fill="#a7f3d0" opacity="0.16">
+    <circle cx="40" cy="40" r="1.1"/>
+    <circle cx="80" cy="40" r="1.1"/>
+    <circle cx="120" cy="40" r="1.1"/>
+    <circle cx="160" cy="40" r="1.1"/>
+    <circle cx="200" cy="40" r="1.1"/>
+    <circle cx="240" cy="40" r="1.1"/>
+    <circle cx="280" cy="40" r="1.1"/>
+    <circle cx="320" cy="40" r="1.1"/>
+    <circle cx="360" cy="40" r="1.1"/>
+    <circle cx="400" cy="40" r="1.1"/>
+    <circle cx="440" cy="40" r="1.1"/>
+    <circle cx="480" cy="40" r="1.1"/>
+    <circle cx="520" cy="40" r="1.1"/>
+    <circle cx="560" cy="40" r="1.1"/>
+    <circle cx="600" cy="40" r="1.1"/>
+    <circle cx="640" cy="40" r="1.1"/>
+    <circle cx="680" cy="40" r="1.1"/>
+    <circle cx="720" cy="40" r="1.1"/>
+    <circle cx="760" cy="40" r="1.1"/>
+    <circle cx="800" cy="40" r="1.1"/>
+    <circle cx="840" cy="40" r="1.1"/>
+    <circle cx="880" cy="40" r="1.1"/>
+    <circle cx="920" cy="40" r="1.1"/>
+    <circle cx="960" cy="40" r="1.1"/>
+    <circle cx="1000" cy="40" r="1.1"/>
+    <circle cx="1040" cy="40" r="1.1"/>
+    <circle cx="1080" cy="40" r="1.1"/>
+    <circle cx="1120" cy="40" r="1.1"/>
+    <circle cx="1160" cy="40" r="1.1"/>
+    <circle cx="40" cy="80" r="1.1"/>
+    <circle cx="80" cy="80" r="1.1"/>
+    <circle cx="120" cy="80" r="1.1"/>
+    <circle cx="160" cy="80" r="1.1"/>
+    <circle cx="200" cy="80" r="1.1"/>
+    <circle cx="240" cy="80" r="1.1"/>
+    <circle cx="280" cy="80" r="1.1"/>
+    <circle cx="320" cy="80" r="1.1"/>
+    <circle cx="360" cy="80" r="1.1"/>
+    <circle cx="400" cy="80" r="1.1"/>
+    <circle cx="440" cy="80" r="1.1"/>
+    <circle cx="480" cy="80" r="1.1"/>
+    <circle cx="520" cy="80" r="1.1"/>
+    <circle cx="560" cy="80" r="1.1"/>
+    <circle cx="600" cy="80" r="1.1"/>
+    <circle cx="640" cy="80" r="1.1"/>
+    <circle cx="680" cy="80" r="1.1"/>
+    <circle cx="720" cy="80" r="1.1"/>
+    <circle cx="760" cy="80" r="1.1"/>
+    <circle cx="800" cy="80" r="1.1"/>
+    <circle cx="840" cy="80" r="1.1"/>
+    <circle cx="880" cy="80" r="1.1"/>
+    <circle cx="920" cy="80" r="1.1"/>
+    <circle cx="960" cy="80" r="1.1"/>
+    <circle cx="1000" cy="80" r="1.1"/>
+    <circle cx="1040" cy="80" r="1.1"/>
+    <circle cx="1080" cy="80" r="1.1"/>
+    <circle cx="1120" cy="80" r="1.1"/>
+    <circle cx="1160" cy="80" r="1.1"/>
+    <circle cx="40" cy="120" r="1.1"/>
+    <circle cx="80" cy="120" r="1.1"/>
+    <circle cx="120" cy="120" r="1.1"/>
+    <circle cx="160" cy="120" r="1.1"/>
+    <circle cx="200" cy="120" r="1.1"/>
+    <circle cx="240" cy="120" r="1.1"/>
+    <circle cx="280" cy="120" r="1.1"/>
+    <circle cx="320" cy="120" r="1.1"/>
+    <circle cx="360" cy="120" r="1.1"/>
+    <circle cx="400" cy="120" r="1.1"/>
+    <circle cx="440" cy="120" r="1.1"/>
+    <circle cx="480" cy="120" r="1.1"/>
+    <circle cx="520" cy="120" r="1.1"/>
+    <circle cx="560" cy="120" r="1.1"/>
+    <circle cx="600" cy="120" r="1.1"/>
+    <circle cx="640" cy="120" r="1.1"/>
+    <circle cx="680" cy="120" r="1.1"/>
+    <circle cx="720" cy="120" r="1.1"/>
+    <circle cx="760" cy="120" r="1.1"/>
+    <circle cx="800" cy="120" r="1.1"/>
+    <circle cx="840" cy="120" r="1.1"/>
+    <circle cx="880" cy="120" r="1.1"/>
+    <circle cx="920" cy="120" r="1.1"/>
+    <circle cx="960" cy="120" r="1.1"/>
+    <circle cx="1000" cy="120" r="1.1"/>
+    <circle cx="1040" cy="120" r="1.1"/>
+    <circle cx="1080" cy="120" r="1.1"/>
+    <circle cx="1120" cy="120" r="1.1"/>
+    <circle cx="1160" cy="120" r="1.1"/>
+    <circle cx="40" cy="160" r="1.1"/>
+    <circle cx="80" cy="160" r="1.1"/>
+    <circle cx="120" cy="160" r="1.1"/>
+    <circle cx="160" cy="160" r="1.1"/>
+    <circle cx="200" cy="160" r="1.1"/>
+    <circle cx="240" cy="160" r="1.1"/>
+    <circle cx="280" cy="160" r="1.1"/>
+    <circle cx="320" cy="160" r="1.1"/>
+    <circle cx="360" cy="160" r="1.1"/>
+    <circle cx="400" cy="160" r="1.1"/>
+    <circle cx="440" cy="160" r="1.1"/>
+    <circle cx="480" cy="160" r="1.1"/>
+    <circle cx="520" cy="160" r="1.1"/>
+    <circle cx="560" cy="160" r="1.1"/>
+    <circle cx="600" cy="160" r="1.1"/>
+    <circle cx="640" cy="160" r="1.1"/>
+    <circle cx="680" cy="160" r="1.1"/>
+    <circle cx="720" cy="160" r="1.1"/>
+    <circle cx="760" cy="160" r="1.1"/>
+    <circle cx="800" cy="160" r="1.1"/>
+    <circle cx="840" cy="160" r="1.1"/>
+    <circle cx="880" cy="160" r="1.1"/>
+    <circle cx="920" cy="160" r="1.1"/>
+    <circle cx="960" cy="160" r="1.1"/>
+    <circle cx="1000" cy="160" r="1.1"/>
+    <circle cx="1040" cy="160" r="1.1"/>
+    <circle cx="1080" cy="160" r="1.1"/>
+    <circle cx="1120" cy="160" r="1.1"/>
+    <circle cx="1160" cy="160" r="1.1"/>
+    <circle cx="40" cy="200" r="1.1"/>
+    <circle cx="80" cy="200" r="1.1"/>
+    <circle cx="120" cy="200" r="1.1"/>
+    <circle cx="160" cy="200" r="1.1"/>
+    <circle cx="200" cy="200" r="1.1"/>
+    <circle cx="240" cy="200" r="1.1"/>
+    <circle cx="280" cy="200" r="1.1"/>
+    <circle cx="320" cy="200" r="1.1"/>
+    <circle cx="360" cy="200" r="1.1"/>
+    <circle cx="400" cy="200" r="1.1"/>
+    <circle cx="440" cy="200" r="1.1"/>
+    <circle cx="480" cy="200" r="1.1"/>
+    <circle cx="520" cy="200" r="1.1"/>
+    <circle cx="560" cy="200" r="1.1"/>
+    <circle cx="600" cy="200" r="1.1"/>
+    <circle cx="640" cy="200" r="1.1"/>
+    <circle cx="680" cy="200" r="1.1"/>
+    <circle cx="720" cy="200" r="1.1"/>
+    <circle cx="760" cy="200" r="1.1"/>
+    <circle cx="800" cy="200" r="1.1"/>
+    <circle cx="840" cy="200" r="1.1"/>
+    <circle cx="880" cy="200" r="1.1"/>
+    <circle cx="920" cy="200" r="1.1"/>
+    <circle cx="960" cy="200" r="1.1"/>
+    <circle cx="1000" cy="200" r="1.1"/>
+    <circle cx="1040" cy="200" r="1.1"/>
+    <circle cx="1080" cy="200" r="1.1"/>
+    <circle cx="1120" cy="200" r="1.1"/>
+    <circle cx="1160" cy="200" r="1.1"/>
+    <circle cx="40" cy="240" r="1.1"/>
+    <circle cx="80" cy="240" r="1.1"/>
+    <circle cx="120" cy="240" r="1.1"/>
+    <circle cx="160" cy="240" r="1.1"/>
+    <circle cx="200" cy="240" r="1.1"/>
+    <circle cx="240" cy="240" r="1.1"/>
+    <circle cx="280" cy="240" r="1.1"/>
+    <circle cx="320" cy="240" r="1.1"/>
+    <circle cx="360" cy="240" r="1.1"/>
+    <circle cx="400" cy="240" r="1.1"/>
+    <circle cx="440" cy="240" r="1.1"/>
+    <circle cx="480" cy="240" r="1.1"/>
+    <circle cx="520" cy="240" r="1.1"/>
+    <circle cx="560" cy="240" r="1.1"/>
+    <circle cx="600" cy="240" r="1.1"/>
+    <circle cx="640" cy="240" r="1.1"/>
+    <circle cx="680" cy="240" r="1.1"/>
+    <circle cx="720" cy="240" r="1.1"/>
+    <circle cx="760" cy="240" r="1.1"/>
+    <circle cx="800" cy="240" r="1.1"/>
+    <circle cx="840" cy="240" r="1.1"/>
+    <circle cx="880" cy="240" r="1.1"/>
+    <circle cx="920" cy="240" r="1.1"/>
+    <circle cx="960" cy="240" r="1.1"/>
+    <circle cx="1000" cy="240" r="1.1"/>
+    <circle cx="1040" cy="240" r="1.1"/>
+    <circle cx="1080" cy="240" r="1.1"/>
+    <circle cx="1120" cy="240" r="1.1"/>
+    <circle cx="1160" cy="240" r="1.1"/>
+    <circle cx="40" cy="280" r="1.1"/>
+    <circle cx="80" cy="280" r="1.1"/>
+    <circle cx="120" cy="280" r="1.1"/>
+    <circle cx="160" cy="280" r="1.1"/>
+    <circle cx="200" cy="280" r="1.1"/>
+    <circle cx="240" cy="280" r="1.1"/>
+    <circle cx="280" cy="280" r="1.1"/>
+    <circle cx="320" cy="280" r="1.1"/>
+    <circle cx="360" cy="280" r="1.1"/>
+    <circle cx="400" cy="280" r="1.1"/>
+    <circle cx="440" cy="280" r="1.1"/>
+    <circle cx="480" cy="280" r="1.1"/>
+    <circle cx="520" cy="280" r="1.1"/>
+    <circle cx="560" cy="280" r="1.1"/>
+    <circle cx="600" cy="280" r="1.1"/>
+    <circle cx="640" cy="280" r="1.1"/>
+    <circle cx="680" cy="280" r="1.1"/>
+    <circle cx="720" cy="280" r="1.1"/>
+    <circle cx="760" cy="280" r="1.1"/>
+    <circle cx="800" cy="280" r="1.1"/>
+    <circle cx="840" cy="280" r="1.1"/>
+    <circle cx="880" cy="280" r="1.1"/>
+    <circle cx="920" cy="280" r="1.1"/>
+    <circle cx="960" cy="280" r="1.1"/>
+    <circle cx="1000" cy="280" r="1.1"/>
+    <circle cx="1040" cy="280" r="1.1"/>
+    <circle cx="1080" cy="280" r="1.1"/>
+    <circle cx="1120" cy="280" r="1.1"/>
+    <circle cx="1160" cy="280" r="1.1"/>
+    <circle cx="40" cy="320" r="1.1"/>
+    <circle cx="80" cy="320" r="1.1"/>
+    <circle cx="120" cy="320" r="1.1"/>
+    <circle cx="160" cy="320" r="1.1"/>
+    <circle cx="200" cy="320" r="1.1"/>
+    <circle cx="240" cy="320" r="1.1"/>
+    <circle cx="280" cy="320" r="1.1"/>
+    <circle cx="320" cy="320" r="1.1"/>
+    <circle cx="360" cy="320" r="1.1"/>
+    <circle cx="400" cy="320" r="1.1"/>
+    <circle cx="440" cy="320" r="1.1"/>
+    <circle cx="480" cy="320" r="1.1"/>
+    <circle cx="520" cy="320" r="1.1"/>
+    <circle cx="560" cy="320" r="1.1"/>
+    <circle cx="600" cy="320" r="1.1"/>
+    <circle cx="640" cy="320" r="1.1"/>
+    <circle cx="680" cy="320" r="1.1"/>
+    <circle cx="720" cy="320" r="1.1"/>
+    <circle cx="760" cy="320" r="1.1"/>
+    <circle cx="800" cy="320" r="1.1"/>
+    <circle cx="840" cy="320" r="1.1"/>
+    <circle cx="880" cy="320" r="1.1"/>
+    <circle cx="920" cy="320" r="1.1"/>
+    <circle cx="960" cy="320" r="1.1"/>
+    <circle cx="1000" cy="320" r="1.1"/>
+    <circle cx="1040" cy="320" r="1.1"/>
+    <circle cx="1080" cy="320" r="1.1"/>
+    <circle cx="1120" cy="320" r="1.1"/>
+    <circle cx="1160" cy="320" r="1.1"/>
+    <circle cx="40" cy="360" r="1.1"/>
+    <circle cx="80" cy="360" r="1.1"/>
+    <circle cx="120" cy="360" r="1.1"/>
+    <circle cx="160" cy="360" r="1.1"/>
+    <circle cx="200" cy="360" r="1.1"/>
+    <circle cx="240" cy="360" r="1.1"/>
+    <circle cx="280" cy="360" r="1.1"/>
+    <circle cx="320" cy="360" r="1.1"/>
+    <circle cx="360" cy="360" r="1.1"/>
+    <circle cx="400" cy="360" r="1.1"/>
+    <circle cx="440" cy="360" r="1.1"/>
+    <circle cx="480" cy="360" r="1.1"/>
+    <circle cx="520" cy="360" r="1.1"/>
+    <circle cx="560" cy="360" r="1.1"/>
+    <circle cx="600" cy="360" r="1.1"/>
+    <circle cx="640" cy="360" r="1.1"/>
+    <circle cx="680" cy="360" r="1.1"/>
+    <circle cx="720" cy="360" r="1.1"/>
+    <circle cx="760" cy="360" r="1.1"/>
+    <circle cx="800" cy="360" r="1.1"/>
+    <circle cx="840" cy="360" r="1.1"/>
+    <circle cx="880" cy="360" r="1.1"/>
+    <circle cx="920" cy="360" r="1.1"/>
+    <circle cx="960" cy="360" r="1.1"/>
+    <circle cx="1000" cy="360" r="1.1"/>
+    <circle cx="1040" cy="360" r="1.1"/>
+    <circle cx="1080" cy="360" r="1.1"/>
+    <circle cx="1120" cy="360" r="1.1"/>
+    <circle cx="1160" cy="360" r="1.1"/>
+  </g>
+  <g fill="none" stroke="#6ee7b7" stroke-width="1.2" opacity="0.30" stroke-linejoin="round">
+    <path d="M 548 130 H 400 V 80 H 240"/>
+    <path d="M 548 130 H 440 V 200 H 160"/>
+    <path d="M 652 130 H 800 V 80 H 960"/>
+    <path d="M 652 130 H 760 V 200 H 1040"/>
+    <path d="M 600 78 V 40 H 680"/>
+  </g>
+  <g>
+    <rect x="233" y="73" width="14" height="14" rx="3.5" fill="#34d399" opacity="0.85"/>
+    <rect x="227" y="67" width="26" height="26" rx="6.5" fill="none" stroke="#6ee7b7" stroke-width="1" opacity="0.35"/>
+    <rect x="153" y="193" width="14" height="14" rx="3.5" fill="#34d399" opacity="0.85"/>
+    <rect x="147" y="187" width="26" height="26" rx="6.5" fill="none" stroke="#6ee7b7" stroke-width="1" opacity="0.35"/>
+    <rect x="953" y="73" width="14" height="14" rx="3.5" fill="#34d399" opacity="0.85"/>
+    <rect x="947" y="67" width="26" height="26" rx="6.5" fill="none" stroke="#6ee7b7" stroke-width="1" opacity="0.35"/>
+    <rect x="1033" y="193" width="14" height="14" rx="3.5" fill="#34d399" opacity="0.85"/>
+    <rect x="1027" y="187" width="26" height="26" rx="6.5" fill="none" stroke="#6ee7b7" stroke-width="1" opacity="0.35"/>
+    <rect x="673" y="33" width="14" height="14" rx="3.5" fill="#34d399" opacity="0.85"/>
+    <rect x="667" y="27" width="26" height="26" rx="6.5" fill="none" stroke="#6ee7b7" stroke-width="1" opacity="0.35"/>
+  </g>
+  <ellipse cx="600" cy="280" rx="420" ry="90" fill="url(#text-shade)"/>
+  <g transform="translate(600 130)">
+    <circle r="70" fill="url(#mark-aura)"/>
+    <g filter="url(#mark-glow)">
+      <rect x="-16" y="-16" width="32" height="32" rx="7" fill="#ffffff"/>
+      <rect x="-32" y="-32" width="64" height="64" rx="14" fill="none" stroke="#ffffff" stroke-width="3.2" opacity="0.7"/>
+      <rect x="-48" y="-48" width="96" height="96" rx="21" fill="none" stroke="#ffffff" stroke-width="3.2" opacity="0.4"/>
+    </g>
+  </g>
+
+  <text x="600" y="262" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="64" font-weight="500" fill="#ffffff" letter-spacing="-0.5">claude-plugins</text>
+  <text x="600" y="302" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="500" fill="#a7f3d0" letter-spacing="3.2">DETERMINISTIC-FIRST SKILLS AND PLUGINS FOR CLAUDE CODE</text>
+  <line x1="300" y1="328" x2="900" y2="328" stroke="#34d399" stroke-width="1" opacity="0.30"/>
+  <g font-family="ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="500" fill="#d1fae5" letter-spacing="1.2" opacity="0.62">
+    <text x="200" y="364" text-anchor="middle">dev-swarm</text>
+    <text x="400" y="364" text-anchor="middle">dev-standards</text>
+    <text x="600" y="364" text-anchor="middle">daily-brief</text>
+    <text x="800" y="364" text-anchor="middle">prompt-patterns</text>
+    <text x="1000" y="364" text-anchor="middle">gtm-writing</text>
+  </g>
+</svg>
