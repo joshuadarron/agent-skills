@@ -18,6 +18,7 @@ INTEGRATION_BRANCH = f"swarm/{RUN_ID}/integration"
 
 SUITE_SCRIPT = """#!/bin/sh
 echo run >> "$SUITE_COUNTER"
+git rev-parse --verify --quiet "refs/heads/$INTEGRATION_BRANCH" >> "$TIP_LOG"
 if [ -e BREAK ]; then
   echo "suite failed: BREAK is present"
   exit 1
@@ -35,6 +36,8 @@ class SwarmTestCase(unittest.TestCase):
         base = pathlib.Path(self.temporary.name)
         self.repo = base / "repo"
         self.suite_counter = base / "suite-runs.txt"
+        self.tip_log = base / "integration-tips.txt"
+        self.setup_flag = base / "setup-allowed"
         self.repo.mkdir()
 
         self.git("init", "--quiet", "--initial-branch", "main")
@@ -63,18 +66,47 @@ class SwarmTestCase(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
 
+    def environment(self):
+        """Returns the environment the swarm CLI and its commands run with."""
+        return {
+            "SUITE_COUNTER": str(self.suite_counter),
+            "TIP_LOG": str(self.tip_log),
+            "SETUP_FLAG": str(self.setup_flag),
+            "INTEGRATION_BRANCH": INTEGRATION_BRANCH,
+            "PATH": "/usr/bin:/bin:/usr/local/bin",
+        }
+
     def swarm(self, *arguments):
         """Runs the swarm CLI and returns its exit code and parsed JSON output."""
-        environment = {"SUITE_COUNTER": str(self.suite_counter), "PATH": "/usr/bin:/bin:/usr/local/bin"}
         completed = subprocess.run(
             [sys.executable, str(SCRIPT_PATH), *arguments],
             cwd=self.repo,
             capture_output=True,
             text=True,
-            env=environment,
+            env=self.environment(),
         )
         self.assertTrue(completed.stdout, completed.stderr)
         return completed.returncode, json.loads(completed.stdout)
+
+    def start_swarm(self, *arguments):
+        """Starts the swarm CLI without waiting, for tests that run two commands at once."""
+        return subprocess.Popen(
+            [sys.executable, str(SCRIPT_PATH), *arguments],
+            cwd=self.repo,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=self.environment(),
+        )
+
+    def task_statuses(self):
+        """Returns each task's status from the ledger."""
+        code, result = self.swarm("status", RUN_ID)
+        self.assertEqual(code, 0, result)
+        statuses = {}
+        for task in result["tasks"]:
+            statuses[task["id"]] = task["status"]
+        return statuses
 
     def suite_run_count(self):
         """Returns how many times the full suite has run."""
@@ -415,6 +447,141 @@ class CloseTest(SwarmTestCase):
         self.assertEqual(result["pull_request"], {"head": INTEGRATION_BRANCH, "base": "main"})
         self.assertEqual(result["needs_human"], [{"task": "a", "reason": "touches auth"}])
         self.assertEqual(self.git("status", "--porcelain"), "")
+
+
+class ConcurrencyTest(SwarmTestCase):
+    def test_two_gates_at_once_both_record_their_result(self):
+        first = self.task("a", ["src/a.txt"])
+        second = self.task("b", ["src/b.txt"])
+        first["check"] = "sleep 1 && grep -q done src/a.txt"
+        second["check"] = "sleep 1 && grep -q done src/b.txt"
+        self.start_run([first, second])
+        self.finish_task("a", "src/a.txt")
+        self.finish_task("b", "src/b.txt")
+
+        gates = [self.start_swarm("gate", RUN_ID, "a"), self.start_swarm("gate", RUN_ID, "b")]
+        for gate in gates:
+            gate.communicate()
+        self.assertEqual(self.task_statuses(), {"a": "review", "b": "review"})
+
+
+class GatePinningTest(SwarmTestCase):
+    def test_fails_when_the_branch_moves_while_the_check_runs(self):
+        task = self.task("a", ["src/a.txt"])
+        task["check"] = 'grep -q done src/a.txt && echo more >> src/a.txt && git commit --quiet --all -m "moved during the check"'
+        self.start_run([task])
+        self.finish_task("a", "src/a.txt")
+
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 1, result)
+        self.assertIn("changed while the gate was running", result["failure"]["reason"])
+
+    def test_fails_a_worktree_that_is_on_another_branch(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.finish_task("a", "src/a.txt")
+        self.git("checkout", "--quiet", "-b", "somewhere-else", directory=self.worktree("a"))
+
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 1, result)
+        self.assertIn("not on the task branch", result["failure"]["reason"])
+
+    def test_integration_merges_the_exact_commit_that_was_gated(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.finish_task("a", "src/a.txt")
+        self.gate_and_approve("a")
+        gated_commit = self.git("rev-parse", f"swarm/{RUN_ID}/a")
+
+        code, result = self.swarm("integrate", RUN_ID)
+        self.assertEqual(code, 0, result)
+        merged_parents = self.git("log", "--merges", "-1", "--format=%P").split()
+        self.assertEqual(merged_parents[1], gated_commit)
+
+
+class UntestedMergeTest(SwarmTestCase):
+    def test_integration_branch_does_not_move_until_the_suite_has_passed(self):
+        self.start_run([self.task("a", ["src/a.txt"]), self.task("b", ["src/b.txt", "BREAK"])])
+        self.finish_task("a", "src/a.txt")
+        self.write("BREAK", "", directory=self.worktree("b"))
+        self.finish_task("b", "src/b.txt")
+        self.gate_and_approve("a")
+        self.gate_and_approve("b")
+        self.swarm("note", RUN_ID, "about to integrate")
+        self.tip_log.write_text("")
+
+        self.swarm("integrate", RUN_ID)
+        tips_seen_by_the_suite = self.tip_log.read_text().split()
+        rejected_commit = self.git("rev-parse", f"swarm/{RUN_ID}/b")
+        for tip in tips_seen_by_the_suite:
+            contains_rejected = subprocess.run(["git", "-C", str(self.repo), "merge-base", "--is-ancestor", rejected_commit, tip])
+            self.assertNotEqual(contains_rejected.returncode, 0, "the integration branch held an untested merge")
+
+    def test_resume_after_a_crash_mid_integration_leaves_integration_untouched(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.finish_task("a", "src/a.txt")
+        self.gate_and_approve("a")
+        tip_before = self.git("rev-parse", INTEGRATION_BRANCH)
+        trial_branch = f"swarm/{RUN_ID}/trial"
+        self.git("checkout", "--quiet", "-B", trial_branch, INTEGRATION_BRANCH)
+        self.git("merge", "--quiet", "--no-ff", "-m", "merge that was never tested", f"swarm/{RUN_ID}/a")
+
+        code, result = self.swarm("resume", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.git("branch", "--show-current"), INTEGRATION_BRANCH)
+        self.assertEqual(self.git("rev-parse", INTEGRATION_BRANCH), tip_before)
+        self.assertNotIn(trial_branch, self.git("branch", "--format=%(refname:short)").splitlines())
+
+        code, result = self.swarm("integrate", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["integrated"], ["a"])
+
+
+class CloseRulesTest(SwarmTestCase):
+    def test_done_is_refused_while_any_task_is_not_integrated(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        worktree = self.worktree("a")
+        self.write("src/a.txt", "wrong\n", directory=worktree)
+        self.git("commit", "--quiet", "--all", "-m", "a: wrong", directory=worktree)
+        for _ in range(3):
+            self.swarm("gate", RUN_ID, "a")
+        self.write(f".swarm/{RUN_ID}/report.md", "# Report\n")
+
+        code, result = self.swarm("status", RUN_ID)
+        self.assertNotIn("done", " ".join(result["next"]))
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 2, result)
+        self.assertIn("Not integrated: a", result["error"])
+        code, result = self.swarm("close", RUN_ID, "stopped")
+        self.assertEqual(code, 0, result)
+
+
+class ReplanOwnershipTest(SwarmTestCase):
+    def test_rejects_a_new_task_that_overlaps_a_started_task(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.write_plan([self.task("b", ["src/*.txt"])])
+
+        code, result = self.swarm("replan", RUN_ID)
+        self.assertEqual(code, 2, result)
+        self.assertIn("both own", result["error"])
+
+
+class SetupFailureTest(SwarmTestCase):
+    def test_failed_setup_removes_the_worktree_so_setup_runs_again(self):
+        self.write(".gitignore", "local.env\n")
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", "ignore local.env")
+        self.write("local.env", "SECRET=1\n")
+        setup = 'test -e "$SETUP_FLAG" && cp "$SWARM_ROOT/local.env" .'
+        self.write_plan([self.task("a", ["src/a.txt"])], setup_command=setup)
+        self.swarm("start", RUN_ID)
+
+        code, result = self.swarm("fanout", RUN_ID)
+        self.assertEqual(code, 2, result)
+        self.assertFalse(self.worktree("a").exists())
+
+        self.setup_flag.write_text("")
+        code, result = self.swarm("fanout", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.assertTrue((self.worktree("a") / "local.env").exists())
 
 
 if __name__ == "__main__":
