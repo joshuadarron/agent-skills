@@ -1,7 +1,7 @@
 {
   "name": "dev-swarm",
-  "version": "0.1.0",
-  "description": "On-demand development swarm that runs inside one Claude Code session and hands off to a hosted runner through a file-based ledger (dev-swarm skill).",
+  "version": "0.2.0",
+  "description": "On-demand development swarm for Claude Code: a small routing skill plus a deterministic orchestrator script for worktrees, gates, integration and a file-based ledger (dev-swarm skill).",
   "author": {
     "name": "Joshua Phillips"
   },
