@@ -5,7 +5,7 @@ description: Plan, draft and review an opinion essay (a thought-leadership post,
 
 # Opinion Essay
 
-Write an essay that argues one claim a reasonable engineer could disagree with, backed by our own work, fair to the other side, and plain enough to read aloud. The rules below come from a review of widely read tech essays (Paul Graham, Sean Goedecke, Dan Luu, Charity Majors, Andrej Karpathy, Simon Willison, Nikita Prokopov), writing guidance (Orwell, Paul Graham, The OpEd Project, university writing centers, the Toulmin model), Hacker News guidelines, and Wikipedia's guide to signs of AI writing.
+Write an essay that argues one claim a reasonable engineer could disagree with, backed by our own work, fair to the other side, and plain enough to read aloud.
 
 ## Hard rules and judgment calls
 
@@ -127,10 +127,3 @@ Return:
 2. The outline
 3. The draft
 4. The review report: each checklist item marked pass or fix, with the fixes made, and the judgment calls taken and why
-
-## What the evidence does and does not show
-
-- **Well supported:** plain language, cutting words, concrete first-hand evidence, a clearly stated claim, a fair concession paragraph, and Hacker News norms on titles and promotion.
-- **Thin:** that contrarian takes drive reach (mostly one writer's own account), that a named author raises credibility (expert opinion plus a survey sponsored by LinkedIn), and that calls to action hurt (no direct test).
-- **Not found:** reliable evidence on length, timing, or LinkedIn and X tactics. The skill gives no rules for these.
-- **Counterweight:** a founder's sharp public attack on a competitor can backfire badly, with lawsuits and staff departures in one well-documented case. That case is why this skill bans attacks on named companies and makes contrarianism a judgment call.
