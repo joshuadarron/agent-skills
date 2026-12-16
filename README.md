@@ -1,0 +1,109 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="claude-plugins" width="100%"/>
+</p>
+
+<div align="center">
+
+_The Claude Code skills I use every day, built so that scripts do the mechanical work and the model does the thinking._
+
+</div>
+
+<p align="center">
+  <a href="https://github.com/joshuadarron/claude-plugins/actions/workflows/release-skills.yml"><img src="https://img.shields.io/github/actions/workflow/status/joshuadarron/claude-plugins/release-skills.yml?branch=master&label=release&logo=githubactions&logoColor=white" alt="Release"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"/></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-34d399.svg" alt="PRs welcome"/></a>
+</p>
+
+## Install
+
+Two commands, inside Claude Code:
+
+```
+/plugin marketplace add joshuadarron/claude-plugins
+/plugin install dev-swarm@joshuadarron-plugins
+```
+
+Swap `dev-swarm` for any plugin in the table below. If a skill does not show up, run `/reload-plugins` or restart Claude Code.
+
+Then just ask. Skills trigger from plain language:
+
+```
+Use dev-swarm to add rate limiting to the API.
+Review PR 142.
+Rival test this plan.
+```
+
+## Plugins
+
+| Plugin | Skills | What you get |
+|---|---|---|
+| [`dev-swarm`](plugins/dev-swarm) | `dev-swarm` | A dev team sized to the task. Most work stays with one agent. When it splits cleanly, workers run in git worktrees and a script gates, integrates and tests their output. Ends at a PR for you to merge |
+| [`dev-standards`](plugins/dev-standards) | `code-taste`, `pr-review` | Code that reads like a book, and a PR review that runs deterministic checks first and always lands on approve or request changes |
+| [`daily-brief`](plugins/daily-brief) | `daily-brief`, `tracker-update` | A nightly record of what you worked on, pulled from your tools into a doc, plus a consistent Notion tracker format |
+| [`prompt-patterns`](plugins/prompt-patterns) | `rival-test`, `failure-forecast`, `roundtable`, `scorecard`, `consultant`, `research-team`, `backward-planner`, `eighty-twenty-shortcut`, `blind-spot-finder`, `three-levels`, `sharp-edit` | Eleven thinking prompts you call by name. `roundtable` runs a committee of persona agents; `research-team` runs researchers, a skeptic and a verifier |
+| [`gtm-writing`](plugins/gtm-writing) | `opinion-essay` | Plans, drafts and reviews an opinion essay for a technical audience |
+
+Each plugin folder has its own README with details.
+
+## Other ways to install
+
+**From a shell**, without opening Claude Code:
+
+```
+claude plugin marketplace add joshuadarron/claude-plugins
+claude plugin install dev-swarm@joshuadarron-plugins
+```
+
+**One skill only**, no plugin:
+
+```
+npx skills add joshuadarron/claude-plugins --skill rival-test -a claude-code -g
+```
+
+**In the Claude app** (no Claude Code): download a skill's ZIP from [Releases](https://github.com/joshuadarron/claude-plugins/releases), then go to Customize > Skills > + > Create skill > Upload a skill. `dev-swarm` and `pr-review` need a shell and git, so they are Claude Code only.
+
+## Requirements
+
+| Plugin | Needs |
+|---|---|
+| All | [Claude Code](https://code.claude.com/docs) |
+| `dev-swarm` | Python 3.9+, git 2.31+, and a repo with a passing test command |
+| `dev-standards` | The `gh` CLI, signed in, for `pr-review` |
+| `daily-brief` | Connectors for the tools you want covered (Drive, Calendar, Gmail, Slack, Notion, GitHub) |
+
+## How these are built
+
+Two rules shape every skill here:
+
+1. **Deterministic first.** If a step has one right answer, a script does it. The skill text holds only what needs judgment.
+2. **Context is a budget.** A skill loads the least it can: a short description, a small body, and reference files that open only when needed.
+
+`dev-swarm` is the clearest example. A code review of its first version found real git bugs and a 2,100-word prompt doing work a script should do. Version 0.2.0 moved that work into a tested Python script and cut the prompt to about 340 words. The lessons from that review are written down in [AGENTS.md](AGENTS.md).
+
+## Repo layout
+
+```
+.claude-plugin/marketplace.json   the marketplace catalog
+plugins/<name>/
+  .claude-plugin/plugin.json      name, version, description
+  README.md
+  skills/<skill>/
+    SKILL.md                      what the model reads when the skill triggers
+    references/                   loaded only when needed
+    scripts/                      executed, never loaded into context
+  tests/                          mirrors the skill tree, not packaged
+scripts/package-skills.sh         validates and zips skills
+AGENTS.md                         rules for changing skills (CLAUDE.md imports it)
+```
+
+## Contributing
+
+Bug reports, fixes and new scripts that replace prose are all welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and read [AGENTS.md](AGENTS.md) before changing a skill.
+
+## Notices
+
+This is a personal project by [Joshua Phillips](https://github.com/joshuadarron). It is not affiliated with or endorsed by Anthropic. The skills run with your permissions on your machine and accounts, so read a skill before you install it.
+
+## License
+
+[MIT](LICENSE)
