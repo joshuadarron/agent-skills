@@ -10,6 +10,17 @@ Writing skills for the GTM team.
 
 A research-team run (Dec 2026) measured 13 widely read tech opinion essays and collected guidance from Orwell, Paul Graham, The OpEd Project, university writing centers (Toulmin, UNC), Hacker News guidelines and Wikipedia's guide to signs of AI writing. A skeptic pass and two verifiers checked the findings. Rules with strong support are hard rules; thin evidence (contrarianism drives reach, named bylines raise credibility, calls to action hurt) is treated as a judgment call, and the skill says so.
 
+The essays reviewed were by Paul Graham, Sean Goedecke, Dan Luu, Charity Majors, Andrej Karpathy, Simon Willison and Nikita Prokopov.
+
+What the evidence does and does not show:
+
+- **Well supported:** plain language, cutting words, concrete first-hand evidence, a clearly stated claim, a fair concession paragraph, and Hacker News norms on titles and promotion.
+- **Thin:** that contrarian takes drive reach (mostly one writer's own account), that a named author raises credibility (expert opinion plus a survey sponsored by LinkedIn), and that calls to action hurt (no direct test).
+- **Not found:** reliable evidence on length, timing, or LinkedIn and X tactics. The skill gives no rules for these.
+- **Counterweight:** a founder's sharp public attack on a competitor can backfire badly, with lawsuits and staff departures in one well-documented case. That case is why the skill bans attacks on named companies and makes contrarianism a judgment call.
+
+This section lives here and not in `SKILL.md` because it explains the rules to people. The skill only needs the rules.
+
 ## Install in Claude
 
 1. Download `opinion-essay.zip` from the latest `gtm-writing-v*` release on this repo's Releases page.
