@@ -584,5 +584,275 @@ class SetupFailureTest(SwarmTestCase):
         self.assertTrue((self.worktree("a") / "local.env").exists())
 
 
+class AdversarialReviewTest(SwarmTestCase):
+    """Regression tests for the findings of the adversarial review that reproduced against 0.2.1."""
+
+    def commit_in_worktree(self, task_id, message, *git_arguments):
+        """Runs a git command in a task's worktree, then commits everything."""
+        worktree = self.worktree(task_id)
+        if git_arguments:
+            self.git(*git_arguments, directory=worktree)
+        self.git("add", "--all", directory=worktree)
+        self.git("commit", "--quiet", "-m", message, directory=worktree)
+
+    def close_ready_run(self):
+        """Runs one task to integration and writes the report, ready to close."""
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.finish_task("a", "src/a.txt")
+        self.gate_and_approve("a")
+        code, result = self.swarm("integrate", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.write(f".swarm/{RUN_ID}/report.md", "# Report\n")
+
+    def test_adv_005_a_rename_out_of_an_unowned_file_fails_the_gate(self):
+        self.start_run([self.task("a", ["src/a.txt", "src/moved.txt"])])
+        self.write("src/a.txt", "a done\n", directory=self.worktree("a"))
+        self.commit_in_worktree("a", "a: done and rename b", "mv", "src/b.txt", "src/moved.txt")
+
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 1, result)
+        self.assertIn("src/b.txt", result["failure"]["files"])
+
+    def test_adv_006_review_rework_loop_ends_at_the_review_limit(self):
+        self.start_run([self.task("a", ["src/a.txt"]), self.task("b", ["src/b.txt"])])
+        self.finish_task("a", "src/a.txt")
+        statuses = []
+        for round_number in range(2):
+            code, result = self.swarm("gate", RUN_ID, "a")
+            self.assertEqual(code, 0, result)
+            code, result = self.swarm("review", RUN_ID, "a", "changes_requested", "--findings", "still wrong")
+            self.assertEqual(code, 0, result)
+            statuses.append(result["status"])
+            if result["status"] == "failed":
+                break
+            self.swarm("fanout", RUN_ID)
+            self.write("src/a.txt", f"a done, round {round_number}\n", directory=self.worktree("a"))
+            self.commit_in_worktree("a", f"a: rework {round_number}")
+        self.assertEqual(statuses, ["changes_requested", "failed"])
+        code, result = self.swarm("status", RUN_ID)
+        self.assertIn("stop and ask: a hit the review limit", result["next"])
+
+    def test_adv_007_a_folder_and_a_new_file_inside_it_overlap(self):
+        self.write_plan([self.task("a", ["src/new/"]), self.task("b", ["src/new/file.txt"])])
+        code, result = self.swarm("validate", RUN_ID)
+        self.assertEqual(code, 1, result)
+        self.assertIn("both own", result["problems"][0])
+
+    def test_adv_007_disjoint_globs_still_pass(self):
+        self.write_plan([self.task("a", ["src/*.ts"]), self.task("b", ["src/*.md"])])
+        code, result = self.swarm("validate", RUN_ID)
+        self.assertEqual(code, 0, result)
+
+    def test_adv_010_close_refuses_to_run_off_the_integration_branch(self):
+        self.close_ready_run()
+        self.git("checkout", "--quiet", "-b", "elsewhere")
+        elsewhere_before = self.git("rev-parse", "elsewhere")
+
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 2, result)
+        self.assertIn(INTEGRATION_BRANCH, result["error"])
+        self.assertEqual(self.git("rev-parse", "elsewhere"), elsewhere_before)
+
+    def test_adv_016_a_closed_run_refuses_commands_that_change_it(self):
+        self.close_ready_run()
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 0, result)
+
+        for arguments in [["fanout", RUN_ID], ["gate", RUN_ID, "a"], ["integrate", RUN_ID], ["note", RUN_ID, "late"], ["close", RUN_ID, "stopped"]]:
+            code, result = self.swarm(*arguments)
+            self.assertEqual(code, 2, (arguments, result))
+            self.assertIn("is closed", result["error"])
+        code, result = self.swarm("status", RUN_ID)
+        self.assertEqual(code, 0, result)
+
+    def test_adv_020_baseline_runs_the_build(self):
+        self.write(f".swarm/{RUN_ID}/plan.json", json.dumps({
+            "mode": "auto",
+            "commands": {"test": "sh run_tests.sh", "build": "echo build broken; exit 1"},
+            "tasks": [self.task("a", ["src/a.txt"])],
+        }))
+        self.write(f".swarm/{RUN_ID}/spec.md", "# Spec\n")
+        code, result = self.swarm("start", RUN_ID)
+        self.assertEqual(code, 2, result)
+        self.assertIn("Baseline build fails", result["error"])
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+
+    def test_adv_021_a_broad_pattern_cannot_reach_the_ledger(self):
+        self.start_run([self.task("a", ["src/a.txt", "*"])])
+        worktree = self.worktree("a")
+        self.write("src/a.txt", "a done\n", directory=worktree)
+        self.write(f".swarm/{RUN_ID}/run.json", "{}\n", directory=worktree)
+        self.commit_in_worktree("a", "a: done and rewrite the ledger")
+
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 1, result)
+        self.assertIn("ledger", result["failure"]["reason"])
+        self.assertEqual(result["failure"]["files"], [f".swarm/{RUN_ID}/run.json"])
+
+    def test_adv_022_an_empty_commit_fails_the_gate(self):
+        task = self.task("a", ["src/a.txt"])
+        task["check"] = "true"
+        self.start_run([task])
+        self.git("commit", "--quiet", "--allow-empty", "-m", "a: nothing", directory=self.worktree("a"))
+
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result["failure"]["reason"], "no file changes on the task branch")
+
+    def test_adv_026_needs_human_survives_a_second_review(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.finish_task("a", "src/a.txt")
+        self.swarm("gate", RUN_ID, "a")
+        self.swarm("review", RUN_ID, "a", "changes_requested", "--findings", "rename x", "--needs-human", "touches auth")
+        self.swarm("fanout", RUN_ID)
+        self.write("src/a.txt", "a done again\n", directory=self.worktree("a"))
+        self.commit_in_worktree("a", "a: rework")
+        self.gate_and_approve("a")
+        self.swarm("integrate", RUN_ID)
+        self.write(f".swarm/{RUN_ID}/report.md", "# Report\n")
+
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["needs_human"], [{"task": "a", "reason": "touches auth"}])
+
+    def test_adv_034_rejects_a_blank_check_and_owns_given_as_a_string(self):
+        blank_check = self.task("a", ["src/a.txt"])
+        blank_check["check"] = "   "
+        string_owns = self.task("b", ["src/b.txt"])
+        string_owns["owns"] = "src/b.txt"
+        self.write_plan([blank_check, string_owns])
+
+        code, result = self.swarm("validate", RUN_ID)
+        self.assertEqual(code, 1, result)
+        problems = " ".join(result["problems"])
+        self.assertIn("Task a has no check", problems)
+        self.assertIn("Task b: owns must be a list", problems)
+
+
+class SwarmReviewTest(SwarmTestCase):
+    """Regression tests for the R-numbered findings of the swarm review that were still open in 0.2.2."""
+
+    def write_raw_plan(self, plan, run_id=RUN_ID):
+        """Writes plan.json exactly as given, plus a spec."""
+        self.write(f".swarm/{run_id}/plan.json", json.dumps(plan))
+        self.write(f".swarm/{run_id}/spec.md", "# Spec\n")
+
+    def test_r06_integration_rejections_are_capped(self):
+        self.start_run([self.task("b", ["src/b.txt", "BREAK"])])
+        worktree = self.worktree("b")
+        self.write("BREAK", "", directory=worktree)
+        self.finish_task("b", "src/b.txt")
+        self.gate_and_approve("b")
+        code, result = self.swarm("integrate", RUN_ID)
+        self.assertEqual(code, 1, result)
+        self.assertEqual(self.task_statuses(), {"b": "changes_requested"})
+
+        self.swarm("fanout", RUN_ID)
+        self.write("src/b.txt", "b done, still breaking\n", directory=worktree)
+        self.git("commit", "--quiet", "--all", "-m", "b: rework", directory=worktree)
+        self.gate_and_approve("b")
+        self.swarm("integrate", RUN_ID)
+        self.assertEqual(self.task_statuses(), {"b": "failed"})
+
+    def test_r20_bracket_and_non_ascii_paths_pass_the_gate(self):
+        task = self.task("a", ["app/[slug]/page.tsx", "src/café.txt"])
+        task["check"] = "grep -q done 'app/[slug]/page.tsx'"
+        self.start_run([task])
+        worktree = self.worktree("a")
+        self.write("app/[slug]/page.tsx", "done\n", directory=worktree)
+        self.write("src/café.txt", "done\n", directory=worktree)
+        self.git("add", "--all", directory=worktree)
+        self.git("commit", "--quiet", "-m", "a: done", directory=worktree)
+
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 0, result)
+
+    def test_r04_lint_that_rewrites_files_fails_the_gate(self):
+        self.write_raw_plan({
+            "mode": "auto",
+            "commands": {"test": "sh run_tests.sh", "lint": "echo fixed >> src/a.txt"},
+            "tasks": [self.task("a", ["src/a.txt"])],
+        })
+        self.swarm("start", RUN_ID)
+        self.swarm("fanout", RUN_ID)
+        self.finish_task("a", "src/a.txt")
+
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 1, result)
+        self.assertIn("changed files", result["failure"]["reason"])
+
+    def test_r26_rejects_limits_that_are_not_positive_integers(self):
+        self.write_raw_plan({
+            "commands": {"test": "sh run_tests.sh"},
+            "limits": {"max_attempts": None, "command_timeout_seconds": "60"},
+            "tasks": [self.task("a", ["src/a.txt"])],
+        })
+        code, result = self.swarm("validate", RUN_ID)
+        self.assertEqual(code, 1, result)
+        problems = " ".join(result["problems"])
+        self.assertIn("limits.max_attempts", problems)
+        self.assertIn("limits.command_timeout_seconds", problems)
+
+    def test_r42_rejects_a_run_id_with_a_slash(self):
+        nested_id = "2026-12-16/demo"
+        self.write_raw_plan({"commands": {"test": "sh run_tests.sh"}, "tasks": [self.task("a", ["src/a.txt"])]}, run_id=nested_id)
+        code, result = self.swarm("validate", nested_id)
+        self.assertEqual(code, 1, result)
+        self.assertIn("Run id", result["problems"][0])
+
+    def test_r41_a_malformed_ledger_still_answers_in_json(self):
+        self.write(f".swarm/{RUN_ID}/run.json", json.dumps({"schema_version": 2}))
+        code, result = self.swarm("status", RUN_ID)
+        self.assertEqual(code, 2, result)
+        self.assertIn("run.json", result["error"])
+
+
+class CloseInvariantTest(SwarmTestCase):
+    """close checks the repository itself, not only the ledger, before it reports a result."""
+
+    def ready_to_close(self):
+        """Runs one task to integration and writes the report."""
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.finish_task("a", "src/a.txt")
+        self.gate_and_approve("a")
+        code, result = self.swarm("integrate", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.write(f".swarm/{RUN_ID}/report.md", "# Report\n")
+
+    def test_reports_the_invariants_it_checked(self):
+        self.ready_to_close()
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["invariants"], {
+            "on_integration_branch": True,
+            "checkout_clean": True,
+            "integrated_commits_on_branch": True,
+            "suite_passed_on_final_commit": True,
+        })
+
+    def test_refuses_a_dirty_checkout(self):
+        self.ready_to_close()
+        self.write("src/c.txt", "stray edit\n")
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 2, result)
+        self.assertIn("uncommitted changes", result["error"])
+
+    def test_refuses_an_untested_commit_on_the_integration_branch(self):
+        self.ready_to_close()
+        self.write("src/c.txt", "committed by hand\n")
+        self.git("commit", "--quiet", "--all", "-m", "hand edit on integration")
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 2, result)
+        self.assertIn("suite has not passed on the final commit", result["error"])
+
+    def test_refuses_when_an_integrated_task_is_missing_from_the_branch(self):
+        self.ready_to_close()
+        self.git("reset", "--quiet", "--hard", "HEAD~2")
+        self.git("checkout", "ORIG_HEAD", "--", ".swarm")
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 2, result)
+        self.assertIn("not on", result["error"])
+
+
 if __name__ == "__main__":
     unittest.main()
