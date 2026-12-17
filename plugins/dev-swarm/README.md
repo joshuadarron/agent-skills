@@ -98,6 +98,32 @@ The tests drive the CLI against throwaway git repositories. They live outside th
 
 Edit the skill, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skill and fails the PR if the version wasn't bumped. Merging to master publishes a `dev-swarm-v<version>` release with the ZIP attached.
 
+## Changes in 0.2.2
+
+An adversarial review of 0.2.0 raised 34 findings. Nine were already fixed in 0.2.1. Ten more reproduced against 0.2.1, and each now has a regression test that failed before its fix.
+
+- A rename let a task delete a file it did not own, because the gate saw only the new name. The gate diff now ignores renames, so both paths are checked. (ADV-005)
+- A task could be sent back by review forever. After `limits.max_review_rounds` change requests (default 2) it fails and comes back to the lead. (ADV-006)
+- Validation compared patterns only against files that already exist, so `src/new/` and `src/new/file.ts` passed. Patterns are now compared with each other, including files not created yet. (ADV-007)
+- `close` committed the ledger on whatever branch was checked out. It now requires the integration branch. (ADV-010)
+- A closed run still accepted `fanout`, `gate`, `integrate` and the rest. Every command that changes a run now refuses a closed one. (ADV-016)
+- The baseline ran the tests without the build, then recorded the tree as tested. The baseline now runs the build too. (ADV-020)
+- An owns pattern like `*` let a worker rewrite `.swarm/`, and the merge would carry it into the ledger. The gate now fails any change under `.swarm/`. (ADV-021)
+- An empty commit passed the gate when the check already passed on the base. The gate now requires a file change. (ADV-022)
+- A second review overwrote the first review's `needs_human` flag. Flags now accumulate. (ADV-026)
+- A blank `check` and `owns` given as a string passed validation. Task fields are now type-checked. (ADV-034)
+
+A second review, run by a Claude adversarial-review swarm against 0.2.0 (R-numbered, 42 findings, none executed), overlapped most of the above. Six of its findings were still open in this branch and are fixed here, each with a test that failed first:
+
+- A task rejected at integration (conflict or failing suite) could loop forever. After `limits.max_integration_rejections` (default 2) it fails. (R-06)
+- A check or lint that rewrote files passed the gate, so the gated commit never passed lint. The gate now fails a worktree left dirty by its own checks. (R-04)
+- Paths with brackets, such as Next.js `app/[slug]/page.tsx`, and non-ASCII names failed the ownership gate. Exact paths now match before fnmatch, and git prints paths unquoted. (R-20)
+- `limits` values were not type-checked, so `null` crashed later or disabled the timeout. Each limit must now be a known name with a whole number of 1 or more. (R-26)
+- A run id containing `/` passed ref checks but broke the ledger and exclude paths. Run ids now follow the task id rules. (R-42)
+- A damaged `run.json` raised a traceback instead of JSON. Missing keys are reported, and any unexpected error still prints JSON with exit 2. (R-41)
+
+`close` also checks the repository against the ledger before it reports anything: on the integration branch, clean checkout, every integrated task's gated commit on the branch, and the suite passed on the final commit. It prints these as `invariants`.
+
 ## Changes in 0.2.1
 
 A second review from u/Jargster found six more problems in 0.2.0. All six reproduced, and each now has a regression test.
