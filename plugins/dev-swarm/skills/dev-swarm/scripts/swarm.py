@@ -39,7 +39,9 @@ INTEGRATION_NAME = "integration"
 TRIAL_NAME = "trial"
 RESERVED_TASK_IDS = [INTEGRATION_NAME, TRIAL_NAME]
 READ_ONLY_COMMANDS = ["validate", "status"]
+UNSTARTED_COMMANDS = ["start"]
 LOCK_RETRY_SECONDS = 0.2
+WILDCARD_CHARACTERS = "*?["
 EXCLUDE_LINES = [".swarm/worktrees/", ".swarm/*/logs/"]
 HARD_MAX_CONCURRENT = 5
 TAIL_LINE_COUNT = 30
@@ -49,6 +51,8 @@ EXIT_ERROR = 2
 DEFAULT_LIMITS = {
     "max_concurrent": 3,
     "max_attempts": 3,
+    "max_review_rounds": 2,
+    "max_integration_rejections": 2,
     "max_waves": 4,
     "command_timeout_seconds": 1800,
 }
@@ -65,6 +69,11 @@ FINISHED_STATUSES = [STATUS_INTEGRATED, STATUS_FAILED]
 
 VERDICT_APPROVE = "approve"
 VERDICT_CHANGES = "changes_requested"
+
+LIMIT_ATTEMPTS = "attempt"
+LIMIT_REVIEWS = "review"
+LIMIT_INTEGRATION = "integration"
+RUN_KEYS = ["status", "base_ref", "commands", "limits", "tested_trees", "tasks"]
 
 BRIEF_TEMPLATE = """# Task {id}: {title}
 
@@ -104,6 +113,9 @@ def main():
         result = run.dispatch_locked(arguments)
     except SwarmError as error:
         print_json({"ok": False, "error": str(error)})
+        sys.exit(EXIT_ERROR)
+    except Exception as error:
+        print_json({"ok": False, "error": f"Unexpected {type(error).__name__}: {error}. The ledger may be damaged; run status, and stop and ask if it fails."})
         sys.exit(EXIT_ERROR)
 
     print_json(result)
@@ -171,7 +183,15 @@ class SwarmRun:
         if arguments.command in READ_ONLY_COMMANDS:
             return self.dispatch(arguments)
         with RunLock(self.ledger):
+            if arguments.command not in UNSTARTED_COMMANDS:
+                self.require_open_run()
             return self.dispatch(arguments)
+
+    def require_open_run(self):
+        """Stops every command that changes a run once the run has been closed."""
+        run = self.ledger.load_run()
+        if run["status"] != "running":
+            raise SwarmError(f"Run {self.run_id} is closed ({run['status']}). Start a new run id for more work.")
 
     def dispatch(self, arguments):
         """Runs the command named on the command line and returns its result."""
@@ -314,6 +334,7 @@ class SwarmRun:
         task["status"] = STATUS_GATE_FAILED
         if task["attempts"] >= run["limits"]["max_attempts"]:
             task["status"] = STATUS_FAILED
+            task["limit_hit"] = LIMIT_ATTEMPTS
         self.ledger.log(f"{task_id} failed the gate on attempt {task['attempts']}: {failure['reason']}")
         self.ledger.save_run(run)
         return {"ok": False, "task": task_id, "status": task["status"], "failure": failure, "warnings": warnings}
@@ -325,14 +346,23 @@ class SwarmRun:
         if task["status"] != STATUS_REVIEW:
             raise SwarmError(f"{task_id} is {task['status']}. Only tasks in review can receive a verdict.")
 
-        task["review"] = {"verdict": verdict, "needs_human": needs_human, "findings": findings}
+        earlier_flags = task["review"]["needs_human"]
+        task["review"] = {"verdict": verdict, "needs_human": merge_flags(earlier_flags, needs_human), "findings": findings}
         task["status"] = STATUS_APPROVED
         if verdict == VERDICT_CHANGES:
-            task["status"] = STATUS_CHANGES_REQUESTED
-            task["rework_reason"] = findings
+            self.request_changes(run, task, findings)
         self.ledger.log(f"{task_id} review verdict: {verdict}")
         self.ledger.save_run(run)
         return {"ok": True, "task": task_id, "status": task["status"], "next": self.next_actions(run)}
+
+    def request_changes(self, run, task, findings):
+        """Sends a task back for rework, or fails it once it has used up its review rounds."""
+        task["review_rounds"] = task.get("review_rounds", 0) + 1
+        task["status"] = STATUS_CHANGES_REQUESTED
+        task["rework_reason"] = findings
+        if task["review_rounds"] >= run["limits"].get("max_review_rounds", DEFAULT_LIMITS["max_review_rounds"]):
+            task["status"] = STATUS_FAILED
+            task["limit_hit"] = LIMIT_REVIEWS
 
     def integrate(self):
         """Merges the approved tasks of the current wave and runs the suite once.
@@ -421,7 +451,8 @@ class SwarmRun:
     def close(self, outcome):
         """Ends the run: removes clean worktrees and commits the final ledger.
 
-        A run can only close as done when every task was integrated.
+        A run can only close as done when every task was integrated. Before
+        anything changes, the repository itself is checked against the ledger.
         """
         run = self.ledger.load_run()
         not_integrated = list_not_integrated(run)
@@ -429,6 +460,7 @@ class SwarmRun:
             raise SwarmError(f"Cannot close as done. Not integrated: {', '.join(not_integrated)}. Finish them, or close as stopped.")
         if outcome != "handoff" and not self.ledger.report_path.exists():
             raise SwarmError(f"Write {self.ledger.relative(self.ledger.report_path)} before closing.")
+        invariants = self.check_close_invariants(run)
 
         kept_worktrees = []
         for task in run["tasks"]:
@@ -451,6 +483,35 @@ class SwarmRun:
             "not_integrated": not_integrated,
             "needs_human": list_needs_human(run),
             "kept_worktrees_with_uncommitted_work": kept_worktrees,
+            "invariants": invariants,
+        }
+
+    def check_close_invariants(self, run):
+        """Checks that the repository agrees with the ledger, and stops on the first disagreement.
+
+        The ledger is what the lead reads, but the integration branch is what
+        a person merges. Close only reports success when both say the same.
+        """
+        self.require_on_integration_branch()
+        self.require_clean_checkout()
+
+        missing = []
+        for task in run["tasks"]:
+            if task["status"] != STATUS_INTEGRATED:
+                continue
+            if not self.git.succeeds("merge-base", "--is-ancestor", task["gated_commit"], "HEAD"):
+                missing.append(task["id"])
+        if missing:
+            raise SwarmError(f"The ledger says {', '.join(missing)} integrated, but their gated commits are not on {self.integration_branch}.")
+
+        if self.code_tree_id() not in run["tested_trees"]:
+            raise SwarmError(f"The suite has not passed on the final commit of {self.integration_branch}. Something changed the branch outside the swarm.")
+
+        return {
+            "on_integration_branch": True,
+            "checkout_clean": True,
+            "integrated_commits_on_branch": True,
+            "suite_passed_on_final_commit": True,
         }
 
     def build_run(self, plan):
@@ -485,13 +546,26 @@ class SwarmRun:
         task["status"] = STATUS_PENDING
         task["branch"] = f"swarm/{self.run_id}/{task['id']}"
         task["attempts"] = 0
+        task["review_rounds"] = 0
+        task["integration_rejections"] = 0
+        task["limit_hit"] = ""
         task["gated_commit"] = ""
         task["rework_reason"] = ""
         task["review"] = {"verdict": "", "needs_human": "", "findings": ""}
         return task
 
     def require_stable_baseline(self, run):
-        """Runs the test command twice and refuses to start on a red or flaky baseline."""
+        """Runs the build once and the tests twice, and refuses to start on a broken, red or flaky baseline.
+
+        The baseline tree is recorded as tested, so it has to pass the same
+        build and test that integration runs, not the tests alone.
+        """
+        build_command = run["commands"].get("build", "")
+        if build_command:
+            build = self.run_logged(run, build_command, self.root, "baseline-build")
+            if not build["passed"]:
+                raise SwarmError(f"Baseline build fails. Fix the build first. Log: {build['log']}")
+
         first = self.run_logged(run, run["commands"]["test"], self.root, "baseline-1")
         second = self.run_logged(run, run["commands"]["test"], self.root, "baseline-2")
         if first["passed"] and second["passed"]:
@@ -613,7 +687,14 @@ class SwarmRun:
         if commit_count == 0:
             return {"reason": "no commits on the task branch"}
 
-        changed = self.git.run("diff", "--name-only", f"{self.integration_branch}...{pinned_commit}").splitlines()
+        changed = self.git.run("diff", "--name-only", "--no-renames", f"{self.integration_branch}...{pinned_commit}").splitlines()
+        if not changed:
+            return {"reason": "no file changes on the task branch"}
+
+        ledger_changes = find_ledger_paths(changed)
+        if ledger_changes:
+            return {"reason": "changes to the swarm ledger, which only the lead writes", "files": ledger_changes[:20]}
+
         outside = find_paths_outside(changed, task["owns"])
         if outside:
             return {"reason": "changes outside the task's owned files", "files": outside[:20]}
@@ -628,6 +709,10 @@ class SwarmRun:
             lint = self.run_logged(run, lint_command, worktree, f"{task['id']}-{attempt}-lint")
             if not lint["passed"]:
                 return {"reason": "lint failed", "log": lint["log"], "tail": lint["tail"]}
+
+        rewritten = Git(worktree).changed_paths()
+        if rewritten:
+            return {"reason": "the check or lint changed files in the worktree, so the commit was not what passed; commit the result and gate again", "files": rewritten[:20]}
 
         return self.find_commit_drift(task, worktree, pinned_commit)
 
@@ -769,7 +854,7 @@ class SwarmRun:
             if status == STATUS_APPROVED:
                 has_approved = True
             if status == STATUS_FAILED:
-                actions.append(f"stop and ask: {task['id']} hit the attempt limit")
+                actions.append(f"stop and ask: {task['id']} hit the {task.get('limit_hit', LIMIT_ATTEMPTS)} limit")
         if has_approved and not has_open_work:
             actions.append("integrate")
         return actions
@@ -817,7 +902,7 @@ class Integration:
 
         self.reset_trial()
         if len(merged) == 1:
-            self.reject(merged[0], "suite failed with this task merged", self.last_log)
+            self.send_back(merged[0], "suite failed with this task merged", self.last_log)
             return
         for task in merged:
             self.merge_alone(task)
@@ -850,7 +935,7 @@ class Integration:
             self.accept([task])
             return
         self.reset_trial()
-        self.reject(task, "suite failed with this task merged", self.last_log)
+        self.send_back(task, "suite failed with this task merged", self.last_log)
 
     def is_merge_clean(self, task):
         """Merges the exact commit that passed the gate, or sends the task back on a conflict."""
@@ -859,7 +944,7 @@ class Integration:
             return True
         if self.git.is_merging():
             self.git.run("merge", "--abort")
-        self.reject(task, "merge conflict with the integration branch", "")
+        self.send_back(task, "merge conflict with the integration branch", "")
         return False
 
     def is_suite_passing(self, label):
@@ -897,6 +982,15 @@ class Integration:
             return
         if not self.git.succeeds("worktree", "remove", str(worktree)):
             self.kept_worktrees.append(str(worktree))
+
+    def send_back(self, task, reason, log):
+        """Rejects a task for its own code (a conflict or a failing suite) and fails it at the limit."""
+        self.reject(task, reason, log)
+        task["integration_rejections"] = task.get("integration_rejections", 0) + 1
+        limit = self.run["limits"].get("max_integration_rejections", DEFAULT_LIMITS["max_integration_rejections"])
+        if task["integration_rejections"] >= limit:
+            task["status"] = STATUS_FAILED
+            task["limit_hit"] = LIMIT_INTEGRATION
 
     def reject(self, task, reason, log):
         """Sends a task back for rework with the reason it could not be integrated."""
@@ -952,6 +1046,7 @@ class PlanValidator:
         """Returns every problem found, as sentences the lead can act on."""
         self.check_run_id()
         self.check_commands()
+        self.check_limits()
         tasks = self.plan.get("tasks", [])
         if not tasks:
             self.problems.append("The plan has no tasks.")
@@ -968,11 +1063,39 @@ class PlanValidator:
 
     def check_run_id(self):
         """The run id becomes part of branch names, so git must accept it."""
+        if not self.ID_PATTERN.match(self.run_id):
+            self.problems.append(f"Run id '{self.run_id}' is invalid. Use lowercase letters, digits and hyphens.")
         if self.run_id == WORKTREE_DIRECTORY:
             self.problems.append(f"The run id cannot be '{WORKTREE_DIRECTORY}'.")
         branch = f"swarm/{self.run_id}/{INTEGRATION_NAME}"
         if not self.git.succeeds("check-ref-format", "--branch", branch):
             self.problems.append(f"Run id '{self.run_id}' does not make a valid branch name.")
+
+    def check_limits(self):
+        """Every limit is a known name with a whole number of 1 or more."""
+        limits = self.plan.get("limits", {})
+        if not isinstance(limits, dict):
+            self.problems.append("limits must be an object.")
+            return
+        for name in limits:
+            value = limits[name]
+            if name not in DEFAULT_LIMITS:
+                self.problems.append(f"limits.{name} is not a known limit. Known: {', '.join(DEFAULT_LIMITS)}.")
+                continue
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                self.problems.append(f"limits.{name} must be a whole number of 1 or more.")
+
+    def valid_limits(self):
+        """Returns the defaults overlaid with only the limits that passed check_limits."""
+        limits = dict(DEFAULT_LIMITS)
+        plan_limits = self.plan.get("limits", {})
+        if not isinstance(plan_limits, dict):
+            return limits
+        for name in plan_limits:
+            value = plan_limits[name]
+            if name in DEFAULT_LIMITS and isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+                limits[name] = value
+        return limits
 
     def check_commands(self):
         """A run cannot be verified without a test command."""
@@ -992,21 +1115,40 @@ class PlanValidator:
                 self.problems.append(f"Task id '{task_id}' is used twice.")
             seen_ids.append(task_id)
 
-            for field in ["title", "goal", "check"]:
-                if not task.get(field, ""):
-                    self.problems.append(f"Task {task_id} has no {field}.")
-            if not task.get("owns", []):
-                self.problems.append(f"Task {task_id} owns no files.")
-            if not isinstance(task.get("wave", None), int) or task.get("wave", 0) < 1:
+            self.check_text_fields(task_id, task)
+            self.check_list_fields(task_id, task)
+            wave = task.get("wave", None)
+            if isinstance(wave, bool) or not isinstance(wave, int) or wave < 1:
                 self.problems.append(f"Task {task_id} needs a wave number of 1 or more.")
-            for pattern in task.get("owns", []):
-                if pattern.startswith(SWARM_DIRECTORY):
-                    self.problems.append(f"Task {task_id} cannot own files under {SWARM_DIRECTORY}/.")
+
+    def check_text_fields(self, task_id, task):
+        """Title, goal and check must be text with something in it besides spaces."""
+        for field in ["title", "goal", "check"]:
+            value = task.get(field, "")
+            if not isinstance(value, str) or not value.strip():
+                self.problems.append(f"Task {task_id} has no {field}.")
+        context = task.get("context", "")
+        if not isinstance(context, str):
+            self.problems.append(f"Task {task_id}: context must be text.")
+
+    def check_list_fields(self, task_id, task):
+        """owns, reads and depends_on must be lists of non-blank strings, and owns cannot be empty."""
+        for field in ["owns", "reads", "depends_on"]:
+            if not is_list_of_text(task.get(field, [])):
+                self.problems.append(f"Task {task_id}: {field} must be a list of non-blank strings.")
+
+        owns = task.get("owns", [])
+        if not is_list_of_text(owns):
+            return
+        if not owns:
+            self.problems.append(f"Task {task_id} owns no files.")
+        for pattern in owns:
+            if pattern.startswith(SWARM_DIRECTORY):
+                self.problems.append(f"Task {task_id} cannot own files under {SWARM_DIRECTORY}/.")
 
     def check_waves(self, tasks):
         """Waves stay within the concurrency and wave-count limits."""
-        limits = dict(DEFAULT_LIMITS)
-        limits.update(self.plan.get("limits", {}))
+        limits = self.valid_limits()
         if limits["max_concurrent"] > HARD_MAX_CONCURRENT:
             self.problems.append(f"max_concurrent is {limits['max_concurrent']}. The ceiling is {HARD_MAX_CONCURRENT}.")
 
@@ -1070,8 +1212,14 @@ class Ledger:
         if not self.run_path.exists():
             raise SwarmError(f"{self.relative(self.run_path)} does not exist. Start the run first.")
         run = read_json(self.run_path)
-        if run["schema_version"] != SCHEMA_VERSION:
-            raise SwarmError(f"run.json is schema version {run['schema_version']}. This script reads version {SCHEMA_VERSION}.")
+        if run.get("schema_version", None) != SCHEMA_VERSION:
+            raise SwarmError(f"run.json is schema version {run.get('schema_version', None)}. This script reads version {SCHEMA_VERSION}.")
+        missing = []
+        for key in RUN_KEYS:
+            if key not in run:
+                missing.append(key)
+        if missing:
+            raise SwarmError(f"run.json is missing {', '.join(missing)}. The ledger is damaged; restore it from git (git log -- {self.relative(self.run_path)}).")
         return run
 
     def save_run(self, run):
@@ -1124,7 +1272,7 @@ class Git:
 
     def execute(self, arguments):
         """Runs git with captured output."""
-        return subprocess.run(["git", "-C", str(self.directory), *arguments], capture_output=True, text=True)
+        return subprocess.run(["git", "-C", str(self.directory), "-c", "core.quotePath=false", *arguments], capture_output=True, text=True)
 
     def current_branch(self):
         """Returns the checked-out branch name, or an empty string on a detached HEAD."""
@@ -1209,13 +1357,85 @@ def find_shared_ownership(first_patterns, second_patterns, tracked_files):
     """Returns a file or pattern two tasks both own, or an empty string."""
     for first in first_patterns:
         for second in second_patterns:
-            if first == second or fnmatch.fnmatchcase(first, second) or fnmatch.fnmatchcase(second, first):
+            if could_patterns_overlap(first, second):
                 return first
 
     for path in tracked_files:
         if is_path_owned(path, first_patterns) and is_path_owned(path, second_patterns):
             return path
     return ""
+
+
+def could_patterns_overlap(first, second):
+    """Returns whether some path, existing or not yet created, could match both patterns.
+
+    A folder pattern stands for everything under it. A plain path is matched
+    against the other pattern directly. For two wildcard patterns the check
+    compares their fixed start and fixed end: when neither start is a prefix
+    of the other, or neither end is a suffix of the other, no path can match
+    both. Otherwise they are treated as overlapping, which can refuse a safe
+    plan but never passes an unsafe one.
+    """
+    if first == second:
+        return True
+    first_glob = as_glob(first)
+    second_glob = as_glob(second)
+    if not has_wildcard(first_glob):
+        return fnmatch.fnmatchcase(first_glob, second_glob)
+    if not has_wildcard(second_glob):
+        return fnmatch.fnmatchcase(second_glob, first_glob)
+
+    first_start = fixed_start(first_glob)
+    second_start = fixed_start(second_glob)
+    if not first_start.startswith(second_start) and not second_start.startswith(first_start):
+        return False
+
+    first_end = fixed_end(first_glob)
+    second_end = fixed_end(second_glob)
+    if not first_end.endswith(second_end) and not second_end.endswith(first_end):
+        return False
+    return True
+
+
+def as_glob(pattern):
+    """Turns a folder pattern (trailing slash) into the glob for everything under it."""
+    if pattern.endswith("/"):
+        return pattern + "*"
+    return pattern
+
+
+def has_wildcard(pattern):
+    """Returns whether a pattern contains an fnmatch wildcard."""
+    for character in pattern:
+        if character in WILDCARD_CHARACTERS:
+            return True
+    return False
+
+
+def fixed_start(pattern):
+    """Returns the literal text before a pattern's first wildcard."""
+    for index, character in enumerate(pattern):
+        if character in WILDCARD_CHARACTERS:
+            return pattern[:index]
+    return pattern
+
+
+def fixed_end(pattern):
+    """Returns the literal text after a pattern's last wildcard (after the closing bracket of a set)."""
+    for index in range(len(pattern) - 1, -1, -1):
+        character = pattern[index]
+        if character in "*?]":
+            return pattern[index + 1:]
+    return pattern
+
+
+def find_ledger_paths(paths):
+    """Returns the paths under .swarm/, which no task may change whatever it owns."""
+    ledger_paths = []
+    for path in paths:
+        if path.startswith(SWARM_DIRECTORY + "/"):
+            ledger_paths.append(path)
+    return ledger_paths
 
 
 def find_paths_outside(paths, patterns):
@@ -1230,6 +1450,8 @@ def find_paths_outside(paths, patterns):
 def is_path_owned(path, patterns):
     """Returns whether a path matches any ownership pattern. A trailing slash owns the folder."""
     for pattern in patterns:
+        if path == pattern:
+            return True
         if pattern.endswith("/") and path.startswith(pattern):
             return True
         if fnmatch.fnmatchcase(path, pattern):
@@ -1270,6 +1492,25 @@ def group_ids_by_wave(tasks):
     for task in tasks:
         waves.setdefault(task.get("wave", 0), []).append(task.get("id", ""))
     return waves
+
+
+def is_list_of_text(values):
+    """Returns whether a value is a list whose items are all non-blank strings."""
+    if not isinstance(values, list):
+        return False
+    for value in values:
+        if not isinstance(value, str) or not value.strip():
+            return False
+    return True
+
+
+def merge_flags(earlier, latest):
+    """Keeps every needs_human reason a task has collected across reviews, each once."""
+    if not earlier:
+        return latest
+    if not latest or latest in earlier.split("; "):
+        return earlier
+    return f"{earlier}; {latest}"
 
 
 def list_needs_human(run):
