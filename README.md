@@ -38,6 +38,7 @@ Rival test this plan.
 | Plugin | Skills | What you get |
 |---|---|---|
 | [`dev-swarm`](plugins/dev-swarm) | `dev-swarm` | A dev team sized to the task. Most work stays with one agent. When it splits cleanly, workers run in git worktrees and a script gates, integrates and tests their output. Ends at a PR for you to merge |
+| [`adversarial-review`](plugins/adversarial-review) | `adversarial-review` | A review team that tries to break your code instead of reading it. Independent seats find defects, fixtures run the code in throwaway clones, every finding gets challenged, and a second model's review merges in. Ends at a report and a findings file for the fix loop |
 | [`dev-standards`](plugins/dev-standards) | `code-taste`, `pr-review` | Code that reads like a book, and a PR review that runs deterministic checks first and always lands on approve or request changes |
 | [`daily-brief`](plugins/daily-brief) | `daily-brief`, `tracker-update` | A nightly record of what you worked on, pulled from your tools into a doc, plus a consistent Notion tracker format |
 | [`prompt-patterns`](plugins/prompt-patterns) | `rival-test`, `failure-forecast`, `roundtable`, `scorecard`, `consultant`, `research-team`, `backward-planner`, `eighty-twenty-shortcut`, `blind-spot-finder`, `three-levels`, `sharp-edit` | Eleven thinking prompts you call by name. `roundtable` runs a committee of persona agents; `research-team` runs researchers, a skeptic and a verifier |

@@ -29,6 +29,11 @@
       "name": "gtm-writing",
       "source": "./plugins/gtm-writing",
       "description": "GTM writing skills: a research-backed opinion-essay skill for developer and technical-buyer audiences"
+    },
+    {
+      "name": "adversarial-review",
+      "source": "./plugins/adversarial-review",
+      "description": "Adversarial review swarm: independent seats, failure injection in throwaway clones, challenged findings, a second model merged in"
     }
   ]
 }
