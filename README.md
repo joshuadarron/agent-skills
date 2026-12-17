@@ -61,7 +61,7 @@ claude plugin install dev-swarm@joshuadarron-plugins
 npx skills add joshuadarron/claude-plugins --skill rival-test -a claude-code -g
 ```
 
-**In the Claude app** (no Claude Code): download a skill's ZIP from [Releases](https://github.com/joshuadarron/claude-plugins/releases), then go to Customize > Skills > + > Create skill > Upload a skill. `dev-swarm` and `pr-review` need a shell and git, so they are Claude Code only.
+**In the Claude app** (no Claude Code): download a skill's ZIP from [Releases](https://github.com/joshuadarron/claude-plugins/releases), then open Plugins in the sidebar, click Add, then Upload plugin. If your sidebar still shows Customize, use Customize > Skills > + > Create skill > Upload a skill. Code execution must be on (Settings > Capabilities). `dev-swarm` and `pr-review` need a shell and git, so they are Claude Code only.
 
 ## Requirements
 
@@ -94,6 +94,9 @@ plugins/<name>/
     scripts/                      executed, never loaded into context
   tests/                          mirrors the skill tree, not packaged
 scripts/package-skills.sh         validates and zips skills
+scripts/validate_skill.py         frontmatter and em-dash checks used by the packager
+scripts/check_plugin_version.py   PR version-bump check
+tests/scripts/                    tests for the scripts above
 AGENTS.md                         rules for changing skills (CLAUDE.md imports it)
 ```
 

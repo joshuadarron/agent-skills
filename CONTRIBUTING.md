@@ -21,6 +21,7 @@ For a new plugin or a large rewrite, open an issue first so we can agree on the 
 
    ```
    bash scripts/package-skills.sh plugins/<name> /tmp/dist
+   python3 -m unittest discover -s tests/scripts                             # if you touched scripts/
    python3 plugins/dev-swarm/tests/skills/dev-swarm/scripts/test_swarm.py   # if you touched dev-swarm
    ```
 

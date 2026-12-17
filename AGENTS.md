@@ -57,6 +57,7 @@ Each of these shipped as a bug in dev-swarm 0.1.0.
 
 ```
 bash scripts/package-skills.sh plugins/<name> /tmp/dist
+python3 -m unittest discover -s tests/scripts                             # if you touched scripts/
 python3 plugins/dev-swarm/tests/skills/dev-swarm/scripts/test_swarm.py   # if you touched dev-swarm
 ```
 
