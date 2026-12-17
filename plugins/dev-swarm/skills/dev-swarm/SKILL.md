@@ -35,4 +35,4 @@ Run from the repository root:
 python3 "${CLAUDE_SKILL_DIR}/scripts/swarm.py" <command> <run-id> [arguments]
 ```
 
-The script owns git, worktrees, gates, integration and the ledger. Do not do those steps by hand and do not re-verify what it reports. Your part is the judgment: the plan, the context each worker needs, the review and the call after each wave.
+The script owns git, worktrees, gates, integration and the ledger. Do not do those steps by hand and do not re-verify what it reports. Your part is the judgment: the plan, the context each worker needs, the review and the call after each wave. If the repository contradicts what the script reports, stop and say so.
