@@ -44,7 +44,7 @@ Run `validate` and fix what it reports. In `approve` mode, show the plan as a sh
 ## 3. Work the wave
 
 1. `fanout` creates a worktree per ready task from the integration tip and writes each brief. Spawn one subagent per opened task, all in one message, with the prompt "Read <brief> and do the task." Do not add the harness's own worktree isolation; the worktree already exists.
-2. When a worker reports, run `gate <task>`. On failure, send the same worker back with the `failure` object. A task that becomes `failed` or reports blocked comes back to you: split it, do it yourself, or stop and ask.
+2. When a worker reports, run `gate <task>`. It tests one pinned commit, and integration merges exactly that commit, so any later commit needs a new gate. On failure, send the same worker back with the `failure` object. A task that becomes `failed` or reports blocked comes back to you: split it, do it yourself, or stop and ask.
 3. Spawn one read-only reviewer per wave, on a different model from the workers when you can choose. Give it `spec.md`, the briefs, and `git diff swarm/<run-id>/integration...swarm/<run-id>/<task>` for each task in review. It applies `pr-review` and `code-taste` if they are installed and returns, per task: a verdict, findings (most severe first, with file and line), and `needs_human` for anything touching auth, payments, data migrations, public APIs, security boundaries or deleted tests. Record it with `review <task> approve|changes_requested --findings "..." --needs-human "..."`. The reviewer never edits code. On `changes_requested` the worker answers once, by fixing or by disputing with evidence, and the reviewer decides.
 4. `integrate` merges the approved tasks and runs build and test once for the wave. If that fails, it retests one task at a time, keeps the ones that pass and sends the others back.
 5. `fanout` reopens any task that was sent back, with the reason added to its brief.
@@ -60,6 +60,6 @@ After each wave, record your call with `note "<call>: <reason>"`:
 
 ## 5. Close
 
-Write `.swarm/<run-id>/report.md`: what shipped, what failed and why, decisions workers made, `needs_human` items, and the final test result. Run `close done` or `close stopped`. Open a PR from `pull_request.head` to `pull_request.base` with the `needs_human` items at the top, or hand the branch to the user if PRs are not available.
+Write `.swarm/<run-id>/report.md`: what shipped, what failed and why, decisions workers made, `needs_human` items, and the final test result. Run `close done`, which is refused unless every task was integrated, or `close stopped`. Open a PR from `pull_request.head` to `pull_request.base` with the `needs_human` items at the top, or hand the branch to the user if PRs are not available.
 
 The user can switch between `approve` and `auto` at any point. Record the change with `note`. `auto` skips the approval stops and still ends at a PR.

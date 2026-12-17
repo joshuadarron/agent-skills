@@ -60,14 +60,15 @@ All take the run id as their first argument and run from the repository root.
 | `resume` | Makes an interrupted run safe to continue. Uncommitted work is saved as a snapshot commit, never deleted |
 | `status` | Prints task states and the next steps |
 | `note "<text>"` | Appends the lead's decision to `progress.md` |
-| `close <outcome>` | Removes clean worktrees, commits the ledger and prints the PR head and base |
+| `close <outcome>` | Removes clean worktrees, commits the ledger and prints the PR head and base. `done` is refused unless every task was integrated |
 
 ## Design notes
 
 - **Test runs.** A three-task wave costs three full suite runs: two for the baseline and one at integration. Workers and gates run only the task's own check. The suite never runs twice on the same code.
-- **No reverts.** A merge that fails the suite is reset before it enters the branch history, so merging the fixed branch later brings all of its commits.
+- **Integration only moves to tested commits.** Merges happen on a trial branch (`swarm/<run-id>/trial`). The integration branch is moved forward only after the suite passes, so a failed or interrupted integration leaves it where it was, and nothing is ever reverted. The rollback point is the integration branch itself, which survives a crash.
 - **Worktrees.** They live in `.swarm/worktrees/<run-id>/<task>` and are created by the script from the integration branch, so a worker always has the spec and every earlier wave. They do not depend on the harness's `worktree.baseRef` setting.
-- **Gated commit.** Integration refuses a branch that moved after its gate.
+- **Pinned commits.** The gate reads the commit before it runs anything, fails if the branch moved while the checks ran, and records that one commit. Integration merges that exact commit and refuses a branch that has moved since.
+- **One writer at a time.** Every command that writes the ledger takes a lock on the run, so two gates started together both record their result. Read-only commands (`validate`, `status`) do not wait.
 
 ## The ledger
 
@@ -96,6 +97,17 @@ The tests drive the CLI against throwaway git repositories. They live outside th
 ## Releasing changes
 
 Edit the skill, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skill and fails the PR if the version wasn't bumped. Merging to master publishes a `dev-swarm-v<version>` release with the ZIP attached.
+
+## Changes in 0.2.1
+
+A second review from u/Jargster found six more problems in 0.2.0. All six reproduced, and each now has a regression test.
+
+- Two gates run at once could overwrite each other's result in `run.json`. Writing commands now take a lock.
+- The rollback point for an integration lived only in the process's memory. Merges now happen on a trial branch and the integration branch moves only to tested commits.
+- The gate recorded the commit after testing, so a commit landing mid-check went through untested. The commit is now pinned first, verified afterwards, and merged by its exact SHA. The gate also fails a worktree that is on the wrong branch.
+- `close done` was accepted, and recommended, when tasks had failed. It now requires every task to be integrated.
+- `replan` validated new tasks without the started tasks it keeps, so two workers could own one file. It now validates them together.
+- A failed setup left its worktree behind, and the next attempt skipped setup. The worktree is now removed on failure.
 
 ## Changes in 0.2.0
 

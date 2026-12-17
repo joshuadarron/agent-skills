@@ -24,11 +24,22 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+    import msvcrt
 
 SCHEMA_VERSION = 2
 SWARM_DIRECTORY = ".swarm"
 WORKTREE_DIRECTORY = "worktrees"
 INTEGRATION_NAME = "integration"
+TRIAL_NAME = "trial"
+RESERVED_TASK_IDS = [INTEGRATION_NAME, TRIAL_NAME]
+READ_ONLY_COMMANDS = ["validate", "status"]
+LOCK_RETRY_SECONDS = 0.2
 EXCLUDE_LINES = [".swarm/worktrees/", ".swarm/*/logs/"]
 HARD_MAX_CONCURRENT = 5
 TAIL_LINE_COUNT = 30
@@ -90,7 +101,7 @@ def main():
     arguments = build_parser().parse_args()
     try:
         run = SwarmRun(pathlib.Path.cwd(), arguments.run_id)
-        result = run.dispatch(arguments)
+        result = run.dispatch_locked(arguments)
     except SwarmError as error:
         print_json({"ok": False, "error": str(error)})
         sys.exit(EXIT_ERROR)
@@ -148,6 +159,19 @@ class SwarmRun:
         self.git = Git(self.root)
         self.ledger = Ledger(self.root, run_id)
         self.integration_branch = f"swarm/{run_id}/{INTEGRATION_NAME}"
+        self.trial_branch = f"swarm/{run_id}/{TRIAL_NAME}"
+
+    def dispatch_locked(self, arguments):
+        """Runs a command, holding the run lock for every command that writes the ledger.
+
+        Two commands started at once (two gates, say) would each load run.json,
+        change one task and write the whole file back, and the second write
+        would erase the first. The lock makes them take turns.
+        """
+        if arguments.command in READ_ONLY_COMMANDS:
+            return self.dispatch(arguments)
+        with RunLock(self.ledger):
+            return self.dispatch(arguments)
 
     def dispatch(self, arguments):
         """Runs the command named on the command line and returns its result."""
@@ -205,12 +229,13 @@ class SwarmRun:
         return {"ok": True, "integration_branch": self.integration_branch, "next": self.next_actions(run)}
 
     def replan(self):
-        """Replaces the tasks nobody has started with the ones in an edited plan.json."""
+        """Replaces the tasks nobody has started with the ones in an edited plan.json.
+
+        The new tasks are validated together with the started tasks that stay,
+        so a new task can never share a file with work already under way.
+        """
         run = self.ledger.load_run()
         plan = self.ledger.load_plan()
-        problems = PlanValidator(plan, self.run_id, self.git).find_problems()
-        if problems:
-            raise SwarmError("Plan is invalid: " + "; ".join(problems))
 
         kept_tasks = []
         for task in run["tasks"]:
@@ -218,10 +243,20 @@ class SwarmRun:
                 kept_tasks.append(task)
         kept_ids = collect_ids(kept_tasks)
 
+        new_planned = []
+        for planned in plan.get("tasks", []):
+            if planned.get("id", "") not in kept_ids:
+                new_planned.append(planned)
+
+        combined_plan = dict(plan)
+        combined_plan["tasks"] = kept_tasks + new_planned
+        problems = PlanValidator(combined_plan, self.run_id, self.git).find_problems()
+        if problems:
+            raise SwarmError("Plan is invalid: " + "; ".join(problems))
+
         new_tasks = []
-        for planned in plan["tasks"]:
-            if planned["id"] not in kept_ids:
-                new_tasks.append(self.build_task(planned))
+        for planned in new_planned:
+            new_tasks.append(self.build_task(planned))
 
         run["tasks"] = kept_tasks + new_tasks
         self.ledger.log(f"replanned: kept {len(kept_tasks)} started tasks, {len(new_tasks)} pending")
@@ -249,22 +284,32 @@ class SwarmRun:
         return {"ok": True, "opened": opened, "next": self.next_actions(run)}
 
     def gate(self, task_id):
-        """Verifies one task: committed, in scope, check passing and lint clean."""
+        """Verifies one task at one pinned commit: committed, in scope, check passing and lint clean.
+
+        The commit is read before anything runs and checked again afterwards.
+        Only that exact commit is recorded as gated, and integration merges
+        that commit and nothing else.
+        """
         run = self.ledger.load_run()
         task = find_task(run, task_id)
         if task["status"] not in [STATUS_RUNNING, STATUS_GATE_FAILED]:
             raise SwarmError(f"{task_id} is {task['status']}. Only running or gate_failed tasks can be gated.")
 
         task["attempts"] += 1
-        failure = self.find_gate_failure(run, task)
+        worktree = self.worktree_path(task_id)
+        pinned_commit = ""
+        failure = self.find_worktree_problem(task, worktree)
+        if failure is None:
+            pinned_commit = Git(worktree).run("rev-parse", "HEAD")
+            failure = self.find_gate_failure(run, task, worktree, pinned_commit)
         warnings = self.find_main_checkout_leaks()
 
         if failure is None:
             task["status"] = STATUS_REVIEW
-            task["gated_commit"] = self.git.run("rev-parse", task["branch"])
-            self.ledger.log(f"{task_id} passed the gate on attempt {task['attempts']}")
+            task["gated_commit"] = pinned_commit
+            self.ledger.log(f"{task_id} passed the gate on attempt {task['attempts']} at {pinned_commit[:12]}")
             self.ledger.save_run(run)
-            return {"ok": True, "task": task_id, "warnings": warnings, "next": self.next_actions(run)}
+            return {"ok": True, "task": task_id, "gated_commit": pinned_commit, "warnings": warnings, "next": self.next_actions(run)}
 
         task["status"] = STATUS_GATE_FAILED
         if task["attempts"] >= run["limits"]["max_attempts"]:
@@ -292,10 +337,11 @@ class SwarmRun:
     def integrate(self):
         """Merges the approved tasks of the current wave and runs the suite once.
 
-        If the combined suite fails, the merges are undone and each task is
-        merged and tested alone, so the passing tasks land and the failing one
-        is sent back. Nothing is reverted: a rejected merge never enters the
-        branch history, so merging the fixed branch later brings all of its work.
+        Merges happen on a trial branch. The integration branch only ever moves
+        forward to a commit whose suite passed, so an interrupted or failed
+        integration leaves it exactly where it was. If the combined suite
+        fails, each task is merged and tested alone, so the passing tasks land
+        and the failing one is sent back.
         """
         run = self.ledger.load_run()
         self.require_on_integration_branch()
@@ -324,8 +370,7 @@ class SwarmRun:
     def resume(self):
         """Makes an interrupted run safe to continue without discarding any work."""
         run = self.ledger.load_run()
-        if self.git.is_merging():
-            self.git.run("merge", "--abort")
+        was_integrating = self.recover_interrupted_integration()
         if self.git.current_branch() != self.integration_branch:
             self.require_clean_checkout()
             self.git.run("checkout", self.integration_branch)
@@ -338,7 +383,26 @@ class SwarmRun:
 
         self.ledger.log("resumed")
         self.ledger.save_run(run)
-        return {"ok": True, "recovered": recovered, "next": self.next_actions(run)}
+        return {"ok": True, "integration_was_interrupted": was_integrating, "recovered": recovered, "next": self.next_actions(run)}
+
+    def recover_interrupted_integration(self):
+        """Returns the main checkout to the integration branch after an integration died part way.
+
+        Nothing is lost by this: the ledger was committed before the trial
+        branch was created, the task branches are untouched, and the
+        integration branch never received the untested merges.
+        """
+        is_on_trial = self.git.current_branch() == self.trial_branch
+        if not is_on_trial and not self.git.has_branch(self.trial_branch):
+            return False
+
+        if is_on_trial:
+            if self.git.is_merging():
+                self.git.run("merge", "--abort")
+            self.git.run("reset", "--hard")
+            self.git.run("checkout", self.integration_branch)
+        self.git.run("branch", "-D", self.trial_branch)
+        return True
 
     def status(self):
         """Reports where the run stands and what the lead should do next."""
@@ -355,8 +419,14 @@ class SwarmRun:
         return {"ok": True}
 
     def close(self, outcome):
-        """Ends the run: removes clean worktrees and commits the final ledger."""
+        """Ends the run: removes clean worktrees and commits the final ledger.
+
+        A run can only close as done when every task was integrated.
+        """
         run = self.ledger.load_run()
+        not_integrated = list_not_integrated(run)
+        if outcome == "done" and not_integrated:
+            raise SwarmError(f"Cannot close as done. Not integrated: {', '.join(not_integrated)}. Finish them, or close as stopped.")
         if outcome != "handoff" and not self.ledger.report_path.exists():
             raise SwarmError(f"Write {self.ledger.relative(self.ledger.report_path)} before closing.")
 
@@ -378,6 +448,7 @@ class SwarmRun:
         return {
             "ok": True,
             "pull_request": {"head": self.integration_branch, "base": run["base_ref"]},
+            "not_integrated": not_integrated,
             "needs_human": list_needs_human(run),
             "kept_worktrees_with_uncommitted_work": kept_worktrees,
         }
@@ -481,13 +552,20 @@ class SwarmRun:
         self.run_setup(run, task, worktree)
 
     def run_setup(self, run, task, worktree):
-        """Runs the optional setup command in a new worktree (install dependencies, copy ignored files)."""
+        """Runs the optional setup command in a new worktree (install dependencies, copy ignored files).
+
+        If setup fails, the new worktree is removed so the next attempt creates
+        it and runs setup again. A worktree this method was just handed holds
+        no work yet, only a checkout of the branch, which stays.
+        """
         setup_command = run["commands"].get("setup", "")
         if not setup_command:
             return
         setup = self.run_logged(run, setup_command, worktree, f"{task['id']}-setup")
-        if not setup["passed"]:
-            raise SwarmError(f"Setup failed in the worktree for {task['id']}. Log: {setup['log']}")
+        if setup["passed"]:
+            return
+        self.git.run("worktree", "remove", "--force", str(worktree))
+        raise SwarmError(f"Setup failed for {task['id']}. Its new worktree was removed, so setup runs again next time. Log: {setup['log']}")
 
     def write_brief(self, run, task, worktree):
         """Renders the worker brief for a task and returns its path."""
@@ -516,21 +594,26 @@ class SwarmRun:
         brief_path.write_text(brief)
         return brief_path
 
-    def find_gate_failure(self, run, task):
-        """Returns the first reason a task fails its gate, or None when it passes."""
-        worktree = self.worktree_path(task["id"])
+    def find_worktree_problem(self, task, worktree):
+        """Returns why a worktree cannot be gated, or None when it is ready."""
         if not worktree.exists():
             return {"reason": f"worktree {worktree} does not exist"}
 
         task_git = Git(worktree)
+        current_branch = task_git.current_branch()
+        if current_branch != task["branch"]:
+            return {"reason": "worktree is not on the task branch", "expected": task["branch"], "found": current_branch}
         if task_git.is_dirty():
             return {"reason": "uncommitted changes in the worktree", "files": task_git.changed_paths()[:20]}
+        return None
 
-        commit_count = int(self.git.run("rev-list", "--count", f"{self.integration_branch}..{task['branch']}"))
+    def find_gate_failure(self, run, task, worktree, pinned_commit):
+        """Returns the first reason the pinned commit fails its gate, or None when it passes."""
+        commit_count = int(self.git.run("rev-list", "--count", f"{self.integration_branch}..{pinned_commit}"))
         if commit_count == 0:
             return {"reason": "no commits on the task branch"}
 
-        changed = self.git.run("diff", "--name-only", f"{self.integration_branch}...{task['branch']}").splitlines()
+        changed = self.git.run("diff", "--name-only", f"{self.integration_branch}...{pinned_commit}").splitlines()
         outside = find_paths_outside(changed, task["owns"])
         if outside:
             return {"reason": "changes outside the task's owned files", "files": outside[:20]}
@@ -541,12 +624,20 @@ class SwarmRun:
             return {"reason": "check failed", "log": check["log"], "tail": check["tail"]}
 
         lint_command = run["commands"].get("lint", "")
-        if not lint_command:
+        if lint_command:
+            lint = self.run_logged(run, lint_command, worktree, f"{task['id']}-{attempt}-lint")
+            if not lint["passed"]:
+                return {"reason": "lint failed", "log": lint["log"], "tail": lint["tail"]}
+
+        return self.find_commit_drift(task, worktree, pinned_commit)
+
+    def find_commit_drift(self, task, worktree, pinned_commit):
+        """Fails the gate when the commit under test moved while the checks were running."""
+        head_now = Git(worktree).run("rev-parse", "HEAD")
+        branch_now = self.git.run("rev-parse", task["branch"])
+        if head_now == pinned_commit and branch_now == pinned_commit:
             return None
-        lint = self.run_logged(run, lint_command, worktree, f"{task['id']}-{attempt}-lint")
-        if not lint["passed"]:
-            return {"reason": "lint failed", "log": lint["log"], "tail": lint["tail"]}
-        return None
+        return {"reason": "the task branch changed while the gate was running; gate it again", "tested": pinned_commit, "now": branch_now}
 
     def find_main_checkout_leaks(self):
         """Lists changes a worker made in the main checkout instead of its worktree."""
@@ -648,6 +739,9 @@ class SwarmRun:
             return []
         wave = current_wave(run)
         if wave is None:
+            not_integrated = list_not_integrated(run)
+            if not_integrated:
+                return [f"stop and ask, then write report.md and: close <run-id> stopped (not integrated: {', '.join(not_integrated)})"]
             return ["write report.md, then: close <run-id> done"]
 
         actions = []
@@ -682,12 +776,19 @@ class SwarmRun:
 
 
 class Integration:
-    """Merges approved task branches into the integration branch, testing as little as correctness allows."""
+    """Merges approved task commits on a trial branch and moves integration only to tested commits.
+
+    The integration branch is the rollback point, and it lives in git, not in
+    this process. Whatever happens here, the integration branch holds only
+    commits whose suite passed.
+    """
 
     def __init__(self, swarm_run, run):
         self.swarm = swarm_run
         self.git = swarm_run.git
         self.run = run
+        self.integration_branch = swarm_run.integration_branch
+        self.trial_branch = swarm_run.trial_branch
         self.suite_runs = 0
         self.last_log = ""
         self.failed_trees = []
@@ -699,23 +800,27 @@ class Integration:
     def merge_tasks(self, tasks):
         """Tries all tasks together with one suite run, then one at a time if that fails."""
         mergeable = self.keep_tasks_that_are_still_gated(tasks)
-        start_commit = self.git.run("rev-parse", "HEAD")
+        self.git.run("checkout", "-B", self.trial_branch, self.integration_branch)
+        self.merge_on_trial(mergeable)
+        self.git.run("checkout", self.integration_branch)
+        self.git.run("branch", "-D", self.trial_branch)
+        return self.outcome()
 
-        merged = self.merge_all(mergeable)
+    def merge_on_trial(self, tasks):
+        """Does the merging and testing while the trial branch is checked out."""
+        merged = self.merge_all(tasks)
         if not merged:
-            return self.outcome()
+            return
         if self.is_suite_passing("wave"):
             self.accept(merged)
-            return self.outcome()
+            return
 
-        self.git.run("reset", "--hard", start_commit)
+        self.reset_trial()
         if len(merged) == 1:
             self.reject(merged[0], "suite failed with this task merged", self.last_log)
-            return self.outcome()
-
+            return
         for task in merged:
             self.merge_alone(task)
-        return self.outcome()
 
     def keep_tasks_that_are_still_gated(self, tasks):
         """Sends back tasks whose branch moved after the gate, since that code was never checked."""
@@ -739,19 +844,18 @@ class Integration:
 
     def merge_alone(self, task):
         """Merges one task on top of what has been accepted and keeps it only if the suite passes."""
-        before = self.git.run("rev-parse", "HEAD")
         if not self.is_merge_clean(task):
             return
         if self.is_suite_passing(task["id"]):
             self.accept([task])
             return
-        self.git.run("reset", "--hard", before)
+        self.reset_trial()
         self.reject(task, "suite failed with this task merged", self.last_log)
 
     def is_merge_clean(self, task):
-        """Merges a task branch, or aborts and sends the task back on a conflict."""
+        """Merges the exact commit that passed the gate, or sends the task back on a conflict."""
         message = f"swarm({self.run['run_id']}): integrate {task['id']}: {task['title']}"
-        if self.git.succeeds("merge", "--no-ff", "-m", message, task["branch"]):
+        if self.git.succeeds("merge", "--no-ff", "-m", message, task["gated_commit"]):
             return True
         if self.git.is_merging():
             self.git.run("merge", "--abort")
@@ -772,13 +876,18 @@ class Integration:
             self.last_log = result["log"]
         return result["passed"]
 
+    def reset_trial(self):
+        """Drops untested merges by returning the trial branch to the integration branch."""
+        self.git.run("reset", "--hard", self.integration_branch)
+
     def accept(self, tasks):
-        """Marks tasks integrated and removes their worktrees, which the gate proved fully committed."""
+        """Moves the integration branch forward to the tested commit and marks the tasks integrated."""
+        self.git.run("branch", "--force", self.integration_branch, "HEAD")
         for task in tasks:
             task["status"] = STATUS_INTEGRATED
             task["rework_reason"] = ""
             self.integrated.append(task["id"])
-            self.log_lines.append(f"{task['id']} integrated")
+            self.log_lines.append(f"{task['id']} integrated at {task['gated_commit'][:12]}")
             self.remove_worktree(task)
 
     def remove_worktree(self, task):
@@ -807,6 +916,25 @@ class Integration:
             "kept_worktrees": self.kept_worktrees,
             "log_lines": self.log_lines,
         }
+
+
+class RunLock:
+    """An exclusive lock on one run, so two commands never rewrite run.json at the same time."""
+
+    def __init__(self, ledger):
+        self.path = ledger.log_path("run").with_suffix(".lock")
+        self.handle = None
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = open(self.path, "w")
+        lock_file(self.handle)
+        return self
+
+    def __exit__(self, exception_type, exception, traceback):
+        unlock_file(self.handle)
+        self.handle.close()
+        return False
 
 
 class PlanValidator:
@@ -857,8 +985,8 @@ class PlanValidator:
         seen_ids = []
         for task in tasks:
             task_id = task.get("id", "")
-            if not self.ID_PATTERN.match(task_id) or task_id == INTEGRATION_NAME:
-                self.problems.append(f"Task id '{task_id}' is invalid. Use lowercase letters, digits and hyphens, and not '{INTEGRATION_NAME}'.")
+            if not self.ID_PATTERN.match(task_id) or task_id in RESERVED_TASK_IDS:
+                self.problems.append(f"Task id '{task_id}' is invalid. Use lowercase letters, digits and hyphens, and not {' or '.join(RESERVED_TASK_IDS)}.")
                 continue
             if task_id in seen_ids:
                 self.problems.append(f"Task id '{task_id}' is used twice.")
@@ -1031,6 +1159,28 @@ class Git:
         return parse_status_paths(lines)
 
 
+def lock_file(handle):
+    """Blocks until this process holds the file exclusively, on POSIX or Windows."""
+    if fcntl is not None:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        return
+    while True:
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            return
+        except OSError:
+            time.sleep(LOCK_RETRY_SECONDS)
+
+
+def unlock_file(handle):
+    """Releases a lock taken by lock_file."""
+    if fcntl is not None:
+        fcntl.flock(handle, fcntl.LOCK_UN)
+        return
+    handle.seek(0)
+    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def find_repository_root(start_directory):
     """Returns the root of the git repository that contains a directory."""
     completed = subprocess.run(["git", "-C", str(start_directory), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
@@ -1130,6 +1280,15 @@ def list_needs_human(run):
         if reason:
             flagged.append({"task": task["id"], "reason": reason})
     return flagged
+
+
+def list_not_integrated(run):
+    """Returns the ids of tasks that did not make it onto the integration branch."""
+    not_integrated = []
+    for task in run["tasks"]:
+        if task["status"] != STATUS_INTEGRATED:
+            not_integrated.append(task["id"])
+    return not_integrated
 
 
 def collect_ids(tasks):
