@@ -25,11 +25,11 @@ Run these in one chat so each step inherits the last one's context.
 | New project | backward-planner, then failure-forecast, then rival-test |
 | Big decision | research-team for the facts, then roundtable to debate them, then scorecard on the finalists |
 | New skill | eighty-twenty-shortcut, then three-levels per hard concept, then blind-spot-finder after week one |
-| Content | draft it yourself, then sharp-edit, then rival-test on the core claim |
+| Content | draft it yourself, then sharp-edit, then rival-test on the argument the piece makes (what it asks the reader to believe or do) |
 
 ## The two multi-agent skills
 
-`roundtable` and `research-team` both need a subagent tool (Claude Code, or a Claude session that can spawn agents). Without one they run their roles as sequential passes and say so.
+`roundtable` and `research-team` both need a subagent tool (Claude Code, or a Claude session that can spawn agents). Without one they run their roles as sequential passes in one context and say so: the views are correlated and the checks are not clean-context.
 
 - **roundtable** answers "what should we do?" It builds a fact base, seats one agent per persona on mixed models, runs an independent research round, a cross-examination and ballot round, a cold read, and a chair's report of who said what and why.
 - **research-team** answers "what is true?" A lead writes a protocol before searching, scales the team to the question, gives each researcher a full task spec (objective, boundaries, sources, output file, budget), then runs a clean-context skeptic (competing hypotheses, disconfirming evidence) and a clean-context verifier that checks every load-bearing claim against its source. Only the lead writes the answer.
@@ -37,12 +37,13 @@ Run these in one chat so each step inherits the last one's context.
 ## Install in Claude
 
 1. Download the ZIPs from the latest `prompt-patterns-v*` release on this repo's Releases page.
-2. In Claude, go to **Customize > Skills > + > Create skill > Upload a skill**. Upload each ZIP you want and toggle it on.
+2. In Claude, open **Plugins** in the sidebar (or claude.ai/plugins), click **Add**, then **Upload plugin**, and upload each ZIP you want. If your sidebar still shows **Customize**, use **Customize > Skills > + > Create skill > Upload a skill** instead.
+3. Code execution must be on: **Settings > Capabilities**. On Team and Enterprise plans an owner enables it.
 
 ## Install in Claude Code
 
 ```
-npx skills add <this repo> --skill roundtable --skill research-team -a claude-code -g
+npx skills add joshuadarron/claude-plugins --skill roundtable --skill research-team -a claude-code -g
 ```
 
 Add a `--skill` flag per skill you want. `npx skills update` pulls newer versions later.

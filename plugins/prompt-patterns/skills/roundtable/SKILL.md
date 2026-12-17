@@ -17,9 +17,9 @@ A committee of persona agents that debates a hard question and reports who said 
 
 ## Step 1: Build the fact base
 
-Before seating anyone, gather what the committee needs from memory, connected apps (Notion, Drive, Slack, GitHub), attached files, and the conversation. Write `committee/brief.md` with facts only and mark what is unknown. Seats get no other company-specific evidence, so anything left out of the brief does not exist for them.
+Before seating anyone, gather what the committee needs from memory, connected apps (Notion, Drive, Slack, GitHub), attached files, and the conversation. Make a folder for this run, `committee/<date>-<short-slug>/`, and write every file of the run inside it; the paths below are relative to it. Never write into another run's folder. Write `brief.md` with facts only and mark what is unknown. Seats get no other company-specific evidence, so anything left out of the brief does not exist for them.
 
-Then write `committee/question.md`:
+Then write `question.md`:
 
 - The question in one or two sentences.
 - Any directions or proposals on the table, each written as a statement of where its author thinks the value is, not a pitch. Withhold authorship so ideas are judged on their merits.
@@ -52,7 +52,7 @@ Guest bench: Linus Torvalds (open source, rewrites, maintainability), Andy Grove
 
 For other domains (a resume, a talk, a technical design, a hire), build a domain roster the same way. A resume review might seat an ATS screening lead, a hiring manager, a bar raiser, and a recruiter.
 
-Show the roster as a table (seat, person, why this person, model) before running, unless the user said to just run it.
+Show the roster as a table (seat, person, why this person, model) and wait for a go-ahead before launching, unless the user said to just run it. A full committee is nine agents over two rounds.
 
 ## Step 3: Assign models
 
@@ -62,11 +62,13 @@ Don't put every seat on the same model. Using the models available in the sessio
 - Put the strongest models on the seats where the evidence is thinnest (inferring a customer from little data, judging verification).
 - The cheapest model is the cold reader only.
 
+With fewer than three models, seats share models and the cold reader runs on the cheapest one available: mark this in the roster table and flag the correlation in the report.
+
 Same-family models only partly break correlation. Independent research (Step 4) separates the views more than model choice does.
 
 ## Step 4: Round 1, independent memos
 
-Write `committee/round1_instructions.md` for all seats. Launch every seat as its own subagent, in parallel, with a short seat prompt: the seat, the person, the person's publicly documented lens in 3 to 6 specifics, the core question for this seat, and its filename.
+Write `round1_instructions.md` for all seats. Launch every seat as its own subagent, in parallel, with a short seat prompt: the seat, the person, the person's publicly documented lens in 3 to 6 specifics, the core question for this seat, and its filename.
 
 Shared rules for every seat:
 
@@ -85,15 +87,17 @@ The memo is 450 to 650 words with these sections (adapt 2 to 4 to the question, 
 5. The question nobody has answered yet that worries me most
 6. What I expect the other seats to get wrong
 
-Each seat writes to `committee/round1/<filename>.md` and returns the full text.
+Each seat writes to `round1/<filename>.md` and returns the full text. If a seat fails or returns nothing, rerun it once. If it fails again, continue without it and name the missing seat in the report.
 
 ## Step 5: Chair's notes
 
 Read every memo. Write a short note that lists what all seats agree on, then the real disagreements as lettered items (a), (b), (c). Skip what is settled.
 
+Then write the ballot: for each decision the committee must make, 3 or 4 options drawn from the disagreements, always including "neither" or "something else". Every seat votes on this same ballot.
+
 ## Step 6: Round 2, cross-examination and ballot
 
-Continue each seat's own agent (send it a message rather than starting a new one), so it keeps its round 1 reasoning. Write `committee/round2_instructions.md`: read all round 1 memos, stay in your seat, same rules, and up to 2 more searches only to check a specific claim by another seat.
+Continue each seat's own agent (send it a message rather than starting a new one), so it keeps its round 1 reasoning. If a seat's agent can't be continued, start a new one with its seat prompt and its own round 1 memo, and note it in the report. Write `round2_instructions.md`: read all round 1 memos, stay in your seat, same rules, and up to 2 more searches only to check a specific claim by another seat.
 
 The round 2 memo is 350 to 500 words. When a seat agrees or disagrees with another, it names that seat and says why.
 
@@ -101,13 +105,13 @@ The round 2 memo is 350 to 500 words. When a seat agrees or disagrees with anoth
 2. The seat that changed my mind, on what, and why (or "none", with a reason)
 3. My position on each lettered disagreement
 4. The single test I would run in the next 30 days
-5. Ballot: one line per decision, exactly one option each. You write the options from the real disagreements, 3 or 4 per line, always including "neither" or "something else". End with the seat's confidence, as a percentage, that the recommended path reaches a stated outcome.
+5. Ballot: for each decision on the chair's ballot, pick exactly one of its options, written as given. End with the seat's confidence, as a percentage, that the recommended path reaches a stated outcome.
 
 Check that every seat saw every memo whole. A truncated memo is a flaw to report.
 
 ## Step 7: Cold read
 
-Write the recommendation in under 200 words of plain language to `committee/recommendation.md`. Give it to the cold reader with the persona of the person it must land with (the buyer, the hiring manager, the audience) and access to that file only. Ask, in under 200 words:
+Write the recommendation in under 200 words of plain language to `recommendation.md`. Give it to the cold reader with the persona of the person it must land with (the buyer, the hiring manager, the audience) and access to that file only. Ask, in under 200 words:
 
 1. In one sentence, what is being offered or said?
 2. Which terms or steps are unclear?
@@ -119,9 +123,9 @@ Write the recommendation in under 200 words of plain language to `committee/reco
 In the reply, or in a doc if the user asks:
 
 - Lead with the verdict in one or two sentences.
-- Ballot table: question, result with counts, who dissented and why.
+- Ballot table: question, result with counts, who dissented and why. Count only votes for an option on the chair's ballot; list missing seats and invalid votes separately.
 - Who said what: for each direction or proposal, the named seats and their reasons. Name the argument that moved the most seats.
-- What changed from any earlier committee on the same question.
+- If the user points to an earlier run's folder on the same question, what changed from it.
 - The 30-day test: merge the seats' tests into one numbered plan, crediting the seats.
 - How the setup performed: where seats genuinely disagreed, how many named a seat that changed their mind, the cold read result, and flaws (truncated memos, seats that broke a rule, market figures nobody verified, which are leads, not facts).
 - Offer the full round 1 and round 2 memos as a doc.
