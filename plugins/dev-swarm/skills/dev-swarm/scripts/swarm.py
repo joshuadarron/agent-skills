@@ -74,6 +74,10 @@ from swarm_core import (
     task_id_of,
     add_once,
     read_tail,
+    LIMIT_EXTERNAL,
+    REVIEW_STANDARD,
+    REVIEW_DEEP,
+    has_task_external_pass,
 )
 
 BRIEF_TEMPLATE = """# Task {id}: {title}
@@ -152,6 +156,7 @@ def build_parser():
     external.add_argument("run_id")
     external.add_argument("verdict", choices=[VERDICT_PASS, VERDICT_CHANGES])
     external.add_argument("--findings", default="")
+    external.add_argument("--task", default="")
 
     gate = commands.add_parser("gate")
     gate.add_argument("run_id")
@@ -230,6 +235,8 @@ class SwarmRun:
             return self.escalate(arguments.task_id, arguments.question)
         if command == "rule":
             return self.rule(arguments.task_id, arguments.ruling, arguments.fail)
+        if command == "external-review" and arguments.task:
+            return self.task_external_review(arguments.task, arguments.verdict, arguments.findings)
         if command == "external-review":
             return self.external_review(arguments.verdict, arguments.findings)
         if command == "integrate":
@@ -370,6 +377,9 @@ class SwarmRun:
         if task["status"] != STATUS_REVIEW:
             raise SwarmError(f"{task_id} is {task['status']}. Only tasks in review can receive a verdict.")
 
+        if verdict == VERDICT_APPROVE and task.get("review_depth", REVIEW_STANDARD) == REVIEW_DEEP and not has_task_external_pass(task):
+            raise SwarmError(f"{task_id} has review_depth deep. {run['external_review']} has not passed its gated commit {task['gated_commit'][:12]}. Record that with external-review --task {task_id} first.")
+
         earlier_flags = task["review"]["needs_human"]
         task["review"] = {"verdict": verdict, "needs_human": merge_flags(earlier_flags, needs_human), "findings": findings}
         task["status"] = STATUS_APPROVED
@@ -440,6 +450,37 @@ class SwarmRun:
         brief_path = self.write_brief(run, task, self.worktree_path(task_id))
         self.ledger.save_run(run)
         return {"ok": True, "task": task_id, "status": task["status"], "brief": str(brief_path), "next": self.next_actions(run)}
+
+    def task_external_review(self, task_id, verdict, findings):
+        """Records the outside reviewer's verdict on one deep task, pinned to the commit it was gated at.
+
+        A change request sends the task back for rework like a failed review.
+        Rework means a new gated commit, which needs its own pass. Past
+        limits.max_external_rounds change requests the task fails.
+        """
+        run = self.ledger.load_run()
+        task = find_task(run, task_id)
+        reviewer = run.get("external_review", "")
+        if task.get("review_depth", REVIEW_STANDARD) != REVIEW_DEEP:
+            raise SwarmError(f"{task_id} has review_depth standard. Only deep tasks go to the outside reviewer one by one.")
+        if task["status"] != STATUS_REVIEW:
+            raise SwarmError(f"{task_id} is {task['status']}. The outside reviewer sees a task after it passes the gate.")
+
+        task.setdefault("external_reviews", []).append({"verdict": verdict, "findings": findings, "commit": task["gated_commit"]})
+        self.ledger.log(f"{reviewer} verdict on {task_id} at {task['gated_commit'][:12]}: {verdict}")
+        if verdict == VERDICT_CHANGES:
+            self.request_external_changes(run, task, reviewer, findings)
+        self.ledger.save_run(run)
+        return {"ok": task["status"] != STATUS_FAILED, "task": task_id, "status": task["status"], "next": self.next_actions(run)}
+
+    def request_external_changes(self, run, task, reviewer, findings):
+        """Sends a deep task back with the outside reviewer's findings, or fails it at the limit."""
+        task["external_rounds"] = task.get("external_rounds", 0) + 1
+        task["status"] = STATUS_CHANGES_REQUESTED
+        task["rework_reason"] = f"{reviewer}: {findings}"
+        if task["external_rounds"] >= run["limits"].get("max_external_rounds", DEFAULT_LIMITS["max_external_rounds"]):
+            task["status"] = STATUS_FAILED
+            task["limit_hit"] = LIMIT_EXTERNAL
 
     def external_review(self, verdict, findings):
         """Records the external reviewer's verdict on the integration PR.
@@ -666,6 +707,9 @@ class SwarmRun:
         task["rework_reason"] = ""
         task["review"] = {"verdict": "", "needs_human": "", "findings": ""}
         task["escalations"] = []
+        task["review_depth"] = planned.get("review_depth", REVIEW_STANDARD)
+        task["external_reviews"] = []
+        task["external_rounds"] = 0
         return task
 
     def require_stable_baseline(self, run):
@@ -971,6 +1015,8 @@ class SwarmRun:
             if status == STATUS_REVIEW:
                 add_once(actions, "spawn the reviewer for tasks in review, then: review <task> <verdict>")
                 has_open_work = True
+            if status == STATUS_REVIEW and task.get("review_depth", REVIEW_STANDARD) == REVIEW_DEEP and not has_task_external_pass(task):
+                actions.append(f"push {task['branch']} and open a draft PR into {self.integration_branch}, wait for {run['external_review']}, then: external-review <run-id> pass|changes_requested --task {task['id']}")
             if status == STATUS_APPROVED:
                 has_approved = True
             if status == STATUS_FAILED and task.get("limit_hit", "") == LIMIT_RULING:
