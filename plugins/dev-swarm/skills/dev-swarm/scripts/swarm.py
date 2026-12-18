@@ -111,7 +111,6 @@ check output: <last 30 lines>
 """
 
 
-
 def main():
     """Parses the command line, runs one command and prints its JSON result."""
     arguments = build_parser().parse_args()
@@ -128,7 +127,6 @@ def main():
     print_json(result)
     if not result["ok"]:
         sys.exit(EXIT_FAILED)
-
 
 
 def build_parser():
@@ -177,11 +175,9 @@ def build_parser():
     return parser
 
 
-
 def print_json(payload):
     """Prints a result object as one line of JSON, to keep the lead's context small."""
     print(json.dumps(payload))
-
 
 
 class SwarmRun:
@@ -1000,7 +996,6 @@ class SwarmRun:
                 return [f"stop and ask: {reviewer} requested changes {limit} times; write report.md, then: close <run-id> stopped"]
             return [f"add tasks for {reviewer}'s findings in a new wave to plan.json, then: replan, then fanout"]
         return [f"push {self.integration_branch} and open or update a draft PR, wait for {reviewer}, then: external-review <run-id> pass|changes_requested --findings \"...\""]
-
 
 
 if __name__ == "__main__":
