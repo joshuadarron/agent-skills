@@ -21,7 +21,7 @@ The model does the judgment. A script does everything that has one right answer.
 |------|------|------------|
 | Routing and rules | `skills/dev-swarm/SKILL.md` | When the skill triggers (about 340 words) |
 | Tier 2 procedure | `skills/dev-swarm/references/run.md` | Only when a run reaches tier 2 |
-| Orchestrator | `skills/dev-swarm/scripts/swarm.py` | Never. It is executed, and prints one line of JSON per step |
+| Orchestrator | `skills/dev-swarm/scripts/swarm.py`, `swarm_core.py` | Never. It is executed, and prints one line of JSON per step |
 
 The lead writes the plan, the context each worker needs, the review and the call after each wave. `swarm.py` validates the plan, creates branches and worktrees, gates each task, integrates each wave, keeps the ledger and tells the lead what to do next.
 
@@ -68,6 +68,8 @@ flowchart TD
         w2 --> g2["gate t2<br/>pinned commit"]
         w3 --> g3["gate t3<br/>pinned commit"]
         g1 -. "fail: 3 tries" .-> w1
+        w1 -.-> ask["Worker question<br/>escalate, rule: 2 max"]
+        ask -. "ruling" .-> w1
         g1 --> reviewer["Reviewer, one per wave<br/>other model, read-only"]
         g2 --> reviewer
         g3 --> reviewer
@@ -79,7 +81,9 @@ flowchart TD
     integrate --> judge["Judge<br/>lead's call, recorded with note"]
     judge -- "continue" --> fanout
     judge -- "replan" --> replan["replan<br/>edit plan.json, then fanout"]
-    judge -- "done" --> done["close done<br/>repository invariants, then PR"]
+    judge -- "done" --> external["external-review<br/>optional, draft PR"]
+    external -. "changes: fix wave" .-> replan
+    external --> done["close done<br/>repository invariants, then PR"]
     judge -- "stop" --> stopped["close stopped<br/>report, stop"]
 
     classDef script fill:#E1F5EE,stroke:#0F6E56,color:#04342C
@@ -89,11 +93,12 @@ flowchart TD
     class validate,start,fanout,g1,g2,g3,integrate,done script
     class w1,w2,w3 worker
     class reviewer review
-    class plan,approval,judge,replan,stopped,drop lead
+    class plan,approval,judge,replan,stopped,drop,ask lead
+    class external review
     style wave fill:none,stroke:#878787,stroke-dasharray:4 4
 ```
 
-Teal steps are `swarm.py`, purple are worker subagents, coral is the reviewer subagent, gray is the lead. Spawning happens in two places per wave: the lead spawns every worker in one message right after `fanout` (3 by default, 5 at most via `limits.max_concurrent`), and spawns one reviewer once the wave's gates pass. Gates fire one at a time as each worker reports. Dashed lines send work back: a gate failure goes straight to the same worker, while review changes and integration rejections go through `fanout`, which reopens the task with the reason in its brief.
+Teal steps are `swarm.py`, purple are worker subagents, coral is the reviewer subagent, gray is the lead. Spawning happens in two places per wave: the lead spawns every worker in one message right after `fanout` (3 by default, 5 at most via `limits.max_concurrent`), and spawns one reviewer once the wave's gates pass. Gates fire one at a time as each worker reports. Dashed lines send work back: a gate failure goes straight to the same worker, while review changes and integration rejections go through `fanout`, which reopens the task with the reason in its brief. A worker's question goes to the lead through `escalate` and comes back as a ruling in its brief. When the plan sets `external_review`, an outside reviewer checks the whole run on a draft PR before `close done`, and its change requests become a fix wave.
 
 ## Install in Claude Code
 
@@ -124,13 +129,16 @@ All take the run id as their first argument and run from the repository root.
 | `start` | Requires a clean tree, runs the test command twice, refuses a red or flaky baseline, creates `swarm/<run-id>/integration` and commits the ledger |
 | `fanout` | Creates one worktree per ready task from the integration tip (`swarm/<run-id>/<task>`) and writes each worker brief. Also reopens tasks that were sent back |
 | `gate <task>` | Fails uncommitted work, an empty branch, files outside the task's `owns`, a failing check or failing lint |
+| `escalate <task> "<question>"` | Parks a task on a worker's question. Keeps its work as a snapshot commit and uses no gate attempt. A third question on one task fails it |
+| `rule <task> "<ruling>"` | Answers the open question, writes the ruling into the brief and reopens the task. `--fail` fails it instead, for the lead to split or replan |
 | `review <task> <verdict>` | Records the reviewer's verdict, findings and `needs_human` flag |
 | `integrate` | Merges the approved tasks and runs build and test once for the wave. On failure, retests one task at a time and sends back the ones that break |
+| `external-review <verdict>` | Records an outside PR reviewer's verdict on the whole run, pinned to the code it saw. Only when the plan sets `external_review` |
 | `replan` | Swaps tasks nobody has started for the ones in an edited `plan.json` |
 | `resume` | Makes an interrupted run safe to continue. Uncommitted work is saved as a snapshot commit, never deleted |
 | `status` | Prints task states and the next steps |
 | `note "<text>"` | Appends the lead's decision to `progress.md` |
-| `close <outcome>` | Removes clean worktrees, commits the ledger and prints the PR head and base. `done` is refused unless every task was integrated |
+| `close <outcome>` | Removes clean worktrees, commits the ledger and prints the PR head and base. `done` is refused unless every task was integrated and, when `external_review` is set, the reviewer passed the current code |
 
 ## Design notes
 
@@ -167,6 +175,17 @@ The tests drive the CLI against throwaway git repositories. They live outside th
 ## Releasing changes
 
 Edit the skill, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skill and fails the PR if the version wasn't bumped. Merging to master publishes a `dev-swarm-v<version>` release with the ZIP attached.
+
+## Changes in 0.3.0
+
+Two ideas taken from Rod's named-pipes process (a Fable lead, five Opus workers and CodeRabbit on every PR), each with tests that failed first.
+
+- **Workers can ask mid-task.** Before, a worker that hit an open question could only guess or report blocked, and the task came back after the gate or review. Now it commits what it has and reports `question`. The lead runs `escalate`, decides, and runs `rule`, which writes the answer into a Rulings section of the brief so a new worker on that brief has it too. Asking uses no gate attempt. A third question on one task fails it (`limits.max_escalations`, default 2), because by then the plan is what needs fixing. Rulings that change scope, a public API or the architecture still go to the human.
+- **Optional external PR review.** Set `external_review` in the plan (for example `"coderabbit"`) and the run gains a step after the last wave: push the integration branch to a draft PR, wait for the reviewer, record its verdict with `external-review`. Change requests turn into a fix wave through `replan`. A pass is pinned to the code it reviewed, so `close done` is refused until the reviewer passes the final code. After `limits.max_external_rounds` change requests (default 2) the run stops for a person. Unlike Rod's setup, the external review runs once per run, not once per commit.
+
+`swarm.py` is split into the entry point and `swarm_core.py` (constants, ledger, git, validation, integration) so each file stays under the size the GitHub connector moves in one call. Behavior is unchanged by the split.
+
+`run.json` gains `external_review`, `external_reviews` and per-task `escalations`. The change is additive, so `schema_version` stays 2. SKILL.md is unchanged; the procedure lives in `references/run.md`.
 
 ## Changes in 0.2.3
 

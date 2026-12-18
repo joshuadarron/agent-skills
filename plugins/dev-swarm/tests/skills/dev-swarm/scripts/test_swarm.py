@@ -114,9 +114,11 @@ class SwarmTestCase(unittest.TestCase):
             return 0
         return len(self.suite_counter.read_text().splitlines())
 
-    def write_plan(self, tasks, test_command="sh run_tests.sh", setup_command=""):
-        """Writes plan.json and spec.md for the run."""
+    def write_plan(self, tasks, test_command="sh run_tests.sh", setup_command="", extra=None):
+        """Writes plan.json and spec.md for the run. extra adds top-level plan keys."""
         plan = {"mode": "auto", "commands": {"test": test_command, "setup": setup_command}, "tasks": tasks}
+        if extra is not None:
+            plan.update(extra)
         self.write(f".swarm/{RUN_ID}/plan.json", json.dumps(plan))
         self.write(f".swarm/{RUN_ID}/spec.md", "# Spec\n\nDecision: keep it simple.\n")
 
@@ -852,6 +854,156 @@ class CloseInvariantTest(SwarmTestCase):
         code, result = self.swarm("close", RUN_ID, "done")
         self.assertEqual(code, 2, result)
         self.assertIn("not on", result["error"])
+
+
+class EscalationTest(SwarmTestCase):
+    """A worker can stop mid-task with a question and continue on the lead's ruling."""
+
+    def test_escalate_records_the_question_without_using_an_attempt(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+
+        code, result = self.swarm("escalate", RUN_ID, "a", "Should a.txt keep its trailing newline?")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.task_statuses()["a"], "escalated")
+        code, result = self.swarm("status", RUN_ID)
+        self.assertEqual(result["tasks"][0]["attempts"], 0)
+        self.assertIn("rule a", " ".join(result["next"]))
+
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 2, result)
+
+    def test_a_ruling_reaches_the_brief_and_reopens_the_task(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.swarm("escalate", RUN_ID, "a", "Should a.txt keep its trailing newline?")
+
+        code, result = self.swarm("rule", RUN_ID, "a", "Keep the trailing newline.")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.task_statuses()["a"], "running")
+        brief = (self.repo / ".swarm" / RUN_ID / "tasks" / "a.md").read_text()
+        self.assertIn("Should a.txt keep its trailing newline?", brief)
+        self.assertIn("Keep the trailing newline.", brief)
+
+        self.finish_task("a", "src/a.txt")
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 0, result)
+
+    def test_escalating_keeps_uncommitted_work(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.write("src/a.txt", "half done\n", directory=self.worktree("a"))
+
+        code, result = self.swarm("escalate", RUN_ID, "a", "Which format?")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.git("status", "--porcelain", directory=self.worktree("a")), "")
+        self.assertEqual(self.git("show", "HEAD:src/a.txt", directory=self.worktree("a")), "half done")
+
+    def test_escalations_are_capped(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        for number in range(2):
+            self.swarm("escalate", RUN_ID, "a", f"Question {number}?")
+            self.swarm("rule", RUN_ID, "a", f"Ruling {number}.")
+
+        code, result = self.swarm("escalate", RUN_ID, "a", "Question 3?")
+        self.assertEqual(code, 1, result)
+        self.assertEqual(self.task_statuses()["a"], "failed")
+        code, result = self.swarm("status", RUN_ID)
+        self.assertIn("stop and ask", " ".join(result["next"]))
+        self.assertIn("escalation", (self.repo / ".swarm" / RUN_ID / "run.json").read_text())
+
+    def test_a_ruling_can_fail_the_task_for_the_lead_to_split(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.swarm("escalate", RUN_ID, "a", "This also needs src/b.txt. Can I change it?")
+
+        code, result = self.swarm("rule", RUN_ID, "a", "Out of scope for this task.", "--fail")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.task_statuses()["a"], "failed")
+
+    def test_rule_is_refused_for_a_task_without_an_open_question(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        code, result = self.swarm("rule", RUN_ID, "a", "Nothing was asked.")
+        self.assertEqual(code, 2, result)
+
+
+class ExternalReviewTest(SwarmTestCase):
+    """An optional external reviewer (CodeRabbit, say) must pass the integration PR before close done."""
+
+    def run_to_integration(self, tasks, extra):
+        """Runs every task of the first wave to integration and writes the report."""
+        self.write_plan(tasks, extra=extra)
+        self.swarm("start", RUN_ID)
+        self.swarm("fanout", RUN_ID)
+        for task in tasks:
+            self.finish_task(task["id"], task["owns"][0])
+            self.gate_and_approve(task["id"])
+        code, result = self.swarm("integrate", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.write(f".swarm/{RUN_ID}/report.md", "# Report\n")
+
+    def test_close_done_waits_for_a_passing_external_review(self):
+        self.run_to_integration([self.task("a", ["src/a.txt"])], {"external_review": "coderabbit"})
+
+        code, result = self.swarm("status", RUN_ID)
+        self.assertIn("external-review", " ".join(result["next"]))
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 2, result)
+        self.assertIn("coderabbit", result["error"])
+
+        code, result = self.swarm("external-review", RUN_ID, "pass")
+        self.assertEqual(code, 0, result)
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 0, result)
+
+    def test_external_changes_need_a_fix_wave_and_a_fresh_review(self):
+        self.run_to_integration([self.task("a", ["src/a.txt"])], {"external_review": "coderabbit"})
+
+        code, result = self.swarm("external-review", RUN_ID, "changes_requested", "--findings", "b.txt is stale")
+        self.assertEqual(code, 0, result)
+        self.assertIn("replan", " ".join(result["next"]))
+
+        self.write_plan([self.task("a", ["src/a.txt"]), self.task("b", ["src/b.txt"], wave=2)], extra={"external_review": "coderabbit"})
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", "plan the fix wave")
+        self.swarm("replan", RUN_ID)
+        self.swarm("fanout", RUN_ID)
+        self.finish_task("b", "src/b.txt")
+        self.gate_and_approve("b")
+        code, result = self.swarm("integrate", RUN_ID)
+        self.assertEqual(code, 0, result)
+
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 2, result)
+        self.swarm("external-review", RUN_ID, "pass")
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 0, result)
+
+    def test_external_rounds_are_capped(self):
+        self.run_to_integration([self.task("a", ["src/a.txt"])], {"external_review": "coderabbit", "limits": {"max_external_rounds": 1}})
+
+        code, result = self.swarm("external-review", RUN_ID, "changes_requested", "--findings", "still wrong")
+        self.assertEqual(code, 1, result)
+        self.assertIn("stop and ask", " ".join(result["next"]))
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 2, result)
+        code, result = self.swarm("close", RUN_ID, "stopped")
+        self.assertEqual(code, 0, result)
+
+    def test_external_review_waits_until_every_task_is_integrated(self):
+        self.write_plan([self.task("a", ["src/a.txt"])], extra={"external_review": "coderabbit"})
+        self.swarm("start", RUN_ID)
+        self.swarm("fanout", RUN_ID)
+        code, result = self.swarm("external-review", RUN_ID, "pass")
+        self.assertEqual(code, 2, result)
+
+    def test_external_review_is_refused_when_the_plan_has_none(self):
+        self.run_to_integration([self.task("a", ["src/a.txt"])], {})
+        code, result = self.swarm("external-review", RUN_ID, "pass")
+        self.assertEqual(code, 2, result)
+        self.assertIn("external_review", result["error"])
+
+    def test_rejects_a_blank_external_reviewer(self):
+        self.write_plan([self.task("a", ["src/a.txt"])], extra={"external_review": " "})
+        code, result = self.swarm("validate", RUN_ID)
+        self.assertEqual(code, 1, result)
+        self.assertIn("external_review", " ".join(result["problems"]))
 
 
 if __name__ == "__main__":
