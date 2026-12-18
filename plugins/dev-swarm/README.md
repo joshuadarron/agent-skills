@@ -133,7 +133,7 @@ All take the run id as their first argument and run from the repository root.
 | `rule <task> "<ruling>"` | Answers the open question, writes the ruling into the brief and reopens the task. `--fail` fails it instead, for the lead to split or replan |
 | `review <task> <verdict>` | Records the reviewer's verdict, findings and `needs_human` flag |
 | `integrate` | Merges the approved tasks and runs build and test once for the wave. On failure, retests one task at a time and sends back the ones that break |
-| `external-review <verdict>` | Records an outside PR reviewer's verdict on the whole run, pinned to the code it saw. Only when the plan sets `external_review` |
+| `external-review <verdict>` | Records an outside PR reviewer's verdict on the whole run, pinned to the code it saw. With `--task`, records its verdict on one deep task, pinned to that task's gated commit. Only when the plan sets `external_review` |
 | `replan` | Swaps tasks nobody has started for the ones in an edited `plan.json` |
 | `resume` | Makes an interrupted run safe to continue. Uncommitted work is saved as a snapshot commit, never deleted |
 | `status` | Prints task states and the next steps |
@@ -175,6 +175,18 @@ The tests drive the CLI against throwaway git repositories. They live outside th
 ## Releasing changes
 
 Edit the skill, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skill and fails the PR if the version wasn't bumped. Merging to master publishes a `dev-swarm-v<version>` release with the ZIP attached.
+
+## Changes in 0.3.1
+
+Per-task deep review, so the expensive part of Rod's process (an outside reviewer on each change) applies only where it pays.
+
+- A task can set `"review_depth": "deep"`. The key is `review_depth`, not `review`, because the ledger already uses `review` for the verdict. Validation refuses other values, and refuses a deep task when the plan has no `external_review` to send it to.
+- After a deep task passes the gate, the lead pushes its branch, opens a draft PR into the integration branch, and records the outside verdict with `external-review <verdict> --task <id>`.
+- `review <task> approve` is refused until the outside reviewer has passed the exact commit the task was gated at. Rework means a new gated commit, which needs its own pass, the same pinning rule the integration step uses.
+- Outside change requests send the task back with the findings in its brief, and fail it after `limits.max_external_rounds`.
+- Standard tasks are unchanged and never wait on the outside reviewer. The run-level review from 0.3.0 still runs once on the integration PR.
+
+Why a setting instead of a tier: tiers sort work by how much parallelism it deserves, and review depth is a separate question. A three-file permissions fix is tier 0 by size and still deserves the deep path.
 
 ## Changes in 0.3.0
 

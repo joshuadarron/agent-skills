@@ -1006,5 +1006,105 @@ class ExternalReviewTest(SwarmTestCase):
         self.assertIn("external_review", " ".join(result["problems"]))
 
 
+class DeepReviewTest(SwarmTestCase):
+    """A task marked review_depth deep needs the outside reviewer's pass on its exact gated commit."""
+
+    def start_deep_run(self, limits=None):
+        """Starts a run with deep task a and standard task b in one wave."""
+        deep = self.task("a", ["src/a.txt"])
+        deep["review_depth"] = "deep"
+        extra = {"external_review": "coderabbit"}
+        if limits is not None:
+            extra["limits"] = limits
+        self.write_plan([deep, self.task("b", ["src/b.txt"])], extra=extra)
+        code, result = self.swarm("start", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.swarm("fanout", RUN_ID)
+
+    def rework_and_gate(self, text):
+        """Reopens task a, commits new work and gates it again."""
+        self.swarm("fanout", RUN_ID)
+        worktree = self.worktree("a")
+        self.write("src/a.txt", text, directory=worktree)
+        self.git("commit", "--quiet", "--all", "-m", "a: rework", directory=worktree)
+        code, result = self.swarm("gate", RUN_ID, "a")
+        self.assertEqual(code, 0, result)
+
+    def test_approval_waits_for_the_outside_reviewer(self):
+        self.start_deep_run()
+        self.finish_task("a", "src/a.txt")
+        self.swarm("gate", RUN_ID, "a")
+
+        code, result = self.swarm("status", RUN_ID)
+        self.assertIn("external-review <run-id> pass|changes_requested --task a", " ".join(result["next"]))
+        code, result = self.swarm("review", RUN_ID, "a", "approve")
+        self.assertEqual(code, 2, result)
+        self.assertIn("coderabbit", result["error"])
+
+        code, result = self.swarm("external-review", RUN_ID, "pass", "--task", "a")
+        self.assertEqual(code, 0, result)
+        code, result = self.swarm("review", RUN_ID, "a", "approve")
+        self.assertEqual(code, 0, result)
+
+    def test_standard_tasks_skip_the_outside_reviewer(self):
+        self.start_deep_run()
+        self.finish_task("b", "src/b.txt")
+        self.gate_and_approve("b")
+
+        code, result = self.swarm("external-review", RUN_ID, "pass", "--task", "b")
+        self.assertEqual(code, 2, result)
+        self.assertIn("review_depth", result["error"])
+
+    def test_outside_changes_send_the_task_back_and_a_pass_only_counts_for_its_commit(self):
+        self.start_deep_run()
+        self.finish_task("a", "src/a.txt")
+        self.swarm("gate", RUN_ID, "a")
+
+        code, result = self.swarm("external-review", RUN_ID, "changes_requested", "--task", "a", "--findings", "token is logged")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.task_statuses()["a"], "changes_requested")
+
+        self.rework_and_gate("a done, token redacted\n")
+        brief = (self.repo / ".swarm" / RUN_ID / "tasks" / "a.md").read_text()
+        self.assertIn("token is logged", brief)
+        code, result = self.swarm("review", RUN_ID, "a", "approve")
+        self.assertEqual(code, 2, result)
+
+        self.swarm("external-review", RUN_ID, "pass", "--task", "a")
+        code, result = self.swarm("review", RUN_ID, "a", "approve")
+        self.assertEqual(code, 0, result)
+
+    def test_outside_rounds_on_a_task_are_capped(self):
+        self.start_deep_run(limits={"max_external_rounds": 1})
+        self.finish_task("a", "src/a.txt")
+        self.swarm("gate", RUN_ID, "a")
+
+        code, result = self.swarm("external-review", RUN_ID, "changes_requested", "--task", "a", "--findings", "still leaks")
+        self.assertEqual(code, 1, result)
+        self.assertEqual(self.task_statuses()["a"], "failed")
+        self.assertIn("external review", (self.repo / ".swarm" / RUN_ID / "run.json").read_text())
+
+    def test_task_review_is_refused_before_the_gate(self):
+        self.start_deep_run()
+        code, result = self.swarm("external-review", RUN_ID, "pass", "--task", "a")
+        self.assertEqual(code, 2, result)
+
+    def test_rejects_an_unknown_review_depth(self):
+        task = self.task("a", ["src/a.txt"])
+        task["review_depth"] = "thorough"
+        self.write_plan([task], extra={"external_review": "coderabbit"})
+        code, result = self.swarm("validate", RUN_ID)
+        self.assertEqual(code, 1, result)
+        self.assertIn("review_depth", " ".join(result["problems"]))
+
+    def test_rejects_a_deep_task_without_an_outside_reviewer(self):
+        task = self.task("a", ["src/a.txt"])
+        task["review_depth"] = "deep"
+        self.write_plan([task])
+        code, result = self.swarm("validate", RUN_ID)
+        self.assertEqual(code, 1, result)
+        self.assertIn("external_review", " ".join(result["problems"]))
+
+
 if __name__ == "__main__":
     unittest.main()
