@@ -66,6 +66,11 @@ LIMIT_REVIEWS = "review"
 LIMIT_INTEGRATION = "integration"
 LIMIT_ESCALATIONS = "escalation"
 LIMIT_RULING = "ruling"
+LIMIT_EXTERNAL = "external review"
+
+REVIEW_STANDARD = "standard"
+REVIEW_DEEP = "deep"
+REVIEW_DEPTHS = [REVIEW_STANDARD, REVIEW_DEEP]
 RUN_KEYS = ["status", "base_ref", "commands", "limits", "tested_trees", "tasks"]
 
 
@@ -339,6 +344,7 @@ class PlanValidator:
 
             self.check_text_fields(task_id, task)
             self.check_list_fields(task_id, task)
+            self.check_review_depth(task_id, task)
             wave = task.get("wave", None)
             if isinstance(wave, bool) or not isinstance(wave, int) or wave < 1:
                 self.problems.append(f"Task {task_id} needs a wave number of 1 or more.")
@@ -352,6 +358,15 @@ class PlanValidator:
         context = task.get("context", "")
         if not isinstance(context, str):
             self.problems.append(f"Task {task_id}: context must be text.")
+
+    def check_review_depth(self, task_id, task):
+        """review_depth is standard or deep, and deep needs an outside reviewer to send the task to."""
+        depth = task.get("review_depth", REVIEW_STANDARD)
+        if depth not in REVIEW_DEPTHS:
+            self.problems.append(f"Task {task_id}: review_depth must be one of {', '.join(REVIEW_DEPTHS)}.")
+            return
+        if depth == REVIEW_DEEP and not str(self.plan.get("external_review", "")).strip():
+            self.problems.append(f"Task {task_id} has review_depth deep, so the plan needs external_review to name the outside reviewer.")
 
     def check_list_fields(self, task_id, task):
         """owns, reads and depends_on must be lists of non-blank strings, and owns cannot be empty."""
@@ -752,6 +767,14 @@ def count_external_changes(run):
         if review["verdict"] == VERDICT_CHANGES:
             count += 1
     return count
+
+
+def has_task_external_pass(task):
+    """Returns whether the outside reviewer passed the exact commit this task was gated at."""
+    for review in reversed(task.get("external_reviews", [])):
+        if review["commit"] == task["gated_commit"]:
+            return review["verdict"] == VERDICT_PASS
+    return False
 
 
 def format_rulings(escalations):
