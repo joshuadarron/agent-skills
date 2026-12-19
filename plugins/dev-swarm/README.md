@@ -129,6 +129,7 @@ All take the run id as their first argument and run from the repository root.
 | `start` | Requires a clean tree, runs the test command twice, refuses a red or flaky baseline, creates `swarm/<run-id>/integration` and commits the ledger |
 | `fanout` | Creates one worktree per ready task from the integration tip (`swarm/<run-id>/<task>`) and writes each worker brief. Also reopens tasks that were sent back |
 | `gate <task>` | Fails uncommitted work, an empty branch, files outside the task's `owns`, a failing check or failing lint |
+| `preflight --test "<cmd>" [--build "<cmd>"]` | Runs the build once and the tests twice on the committed code before routing, and says which tiers are open. Writes only inside the git directory. `start` reuses a passing result for the same code and commands |
 | `escalate <task> "<question>"` | Parks a task on a worker's question. Keeps its work as a snapshot commit and uses no gate attempt. A third question on one task fails it |
 | `rule <task> "<ruling>"` | Answers the open question, writes the ruling into the brief and reopens the task. `--fail` fails it instead, for the lead to split or replan |
 | `review <task> <verdict>` | Records the reviewer's verdict, findings and `needs_human` flag |
@@ -175,6 +176,16 @@ The tests drive the CLI against throwaway git repositories. They live outside th
 ## Releasing changes
 
 Edit the skill, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skill and fails the PR if the version wasn't bumped. Merging to master publishes a `dev-swarm-v<version>` release with the ZIP attached.
+
+## Changes in 0.3.2
+
+Fixes from the first measured run (F1 to F5, Dec 18; F6 not measured), each with tests that failed first.
+
+- **`preflight` before routing.** On F5 the lead picked tier 2 without checking the baseline. It wrote a spec and a plan, and only the refusal in `start` stopped it, a detour of about $0.36. Checking the baseline has one right answer, so it is now a command: the build once, the tests twice, on the committed code. Tier 2 requires a passing `preflight`.
+- **A flaky or failing baseline goes to tier 0.** `preflight`'s next step says to do the work at tier 0, name the flaky or failing test in the report, leave `.swarm/` alone, and not fix or quarantine the test unless asked. `preflight` writes its cache and logs inside the git directory, so a tier 0 commit cannot pick them up.
+- **Fewer repeated suite runs.** Of 0.3.1's 10 repeats on F1 to F5, 4 were the planned double baseline. Three avoidable ones are now covered: `start` reuses a passing `preflight` instead of running the suite again, and the lead is told not to run it before `start`; the reviewer brief says not to run the check or the suite; `close done` returns a `next` step that names the tested commit and says to open the PR without running the suite again.
+
+SKILL.md: 353 to 369 words (the tier 2 condition and the `preflight` command line).
 
 ## Changes in 0.3.1
 
