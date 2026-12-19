@@ -16,7 +16,7 @@ State the tier and a one-line reason, then act.
 |------|------|------------|
 | 0. Single agent | Default. Coupled changes, one area of the code, an unclear spec, a single debugging thread, or under ~5 files | Do the work yourself. Nothing else in this skill applies |
 | 1. Read fan-out | Exploration, impact analysis, audits, multi-area review | Read-only subagents in parallel. No worktrees, no ledger |
-| 2. Write fan-out | The work splits into 2+ tasks with disjoint files, each with a check a command can run, in a repo with a passing test command | Follow [references/run.md](references/run.md) |
+| 2. Write fan-out | The work splits into 2+ tasks with disjoint files, each with a check a command can run, and `preflight` passes | Follow [references/run.md](references/run.md) |
 | 3. Hosted handoff | Many hours of work, or more than 5 concurrent workers | Plan and `start` as in tier 2, then `close <run-id> handoff` and stop |
 
 Shared files (schemas, configs, lockfiles, shared types) go into one task or an earlier wave of their own. If the repo has no usable tests, offer a tier 0 "write the tests first" pass.
@@ -29,9 +29,10 @@ Shared files (schemas, configs, lockfiles, shared types) go into one task or an 
 
 ## Tier 2 commands
 
-Run from the repository root:
+Run from the repository root. Before choosing tier 2, and before writing any plan, check the baseline:
 
 ```
+python3 "${CLAUDE_SKILL_DIR}/scripts/swarm.py" preflight --test "<test command>" [--build "<build command>"]
 python3 "${CLAUDE_SKILL_DIR}/scripts/swarm.py" <command> <run-id> [arguments]
 ```
 

@@ -71,6 +71,15 @@ LIMIT_EXTERNAL = "external review"
 REVIEW_STANDARD = "standard"
 REVIEW_DEEP = "deep"
 REVIEW_DEPTHS = [REVIEW_STANDARD, REVIEW_DEEP]
+
+PREFLIGHT_FILE = "swarm-preflight.json"
+PREFLIGHT_LOG_DIRECTORY = "swarm-preflight"
+BASELINE_PASSING = "passing"
+BASELINE_FLAKY = "flaky"
+BASELINE_RED = "red"
+BASELINE_BUILD_FAILED = "build_failed"
+BASELINE_REUSED = "reused from preflight"
+BASELINE_RAN = "ran twice"
 RUN_KEYS = ["status", "base_ref", "commands", "limits", "tested_trees", "tasks"]
 
 

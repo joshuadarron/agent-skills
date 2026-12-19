@@ -78,6 +78,14 @@ from swarm_core import (
     REVIEW_STANDARD,
     REVIEW_DEEP,
     has_task_external_pass,
+    PREFLIGHT_FILE,
+    PREFLIGHT_LOG_DIRECTORY,
+    BASELINE_PASSING,
+    BASELINE_FLAKY,
+    BASELINE_RED,
+    BASELINE_BUILD_FAILED,
+    BASELINE_REUSED,
+    BASELINE_RAN,
 )
 
 BRIEF_TEMPLATE = """# Task {id}: {title}
@@ -119,8 +127,7 @@ def main():
     """Parses the command line, runs one command and prints its JSON result."""
     arguments = build_parser().parse_args()
     try:
-        run = SwarmRun(pathlib.Path.cwd(), arguments.run_id)
-        result = run.dispatch_locked(arguments)
+        result = run_command(arguments)
     except SwarmError as error:
         print_json({"ok": False, "error": str(error)})
         sys.exit(EXIT_ERROR)
@@ -133,10 +140,21 @@ def main():
         sys.exit(EXIT_FAILED)
 
 
+def run_command(arguments):
+    """Runs preflight, which has no run yet, or a command on one run."""
+    if arguments.command == "preflight":
+        return Preflight(pathlib.Path.cwd()).check(arguments.test, arguments.build)
+    return SwarmRun(pathlib.Path.cwd(), arguments.run_id).dispatch_locked(arguments)
+
+
 def build_parser():
     """Builds the argument parser with one subcommand per step of a run."""
     parser = argparse.ArgumentParser(description="Deterministic steps of a dev-swarm run.")
     commands = parser.add_subparsers(dest="command", required=True)
+
+    preflight = commands.add_parser("preflight")
+    preflight.add_argument("--test", required=True)
+    preflight.add_argument("--build", default="")
 
     for name in ["validate", "start", "replan", "fanout", "integrate", "resume", "status"]:
         commands.add_parser(name).add_argument("run_id")
@@ -269,7 +287,7 @@ class SwarmRun:
 
         self.require_clean_checkout()
         run = self.build_run(plan)
-        self.require_stable_baseline(run)
+        baseline = self.require_stable_baseline(run)
 
         ensure_exclude_lines(self.git)
         self.git.run("checkout", "-b", self.integration_branch)
@@ -277,7 +295,7 @@ class SwarmRun:
         self.ledger.save_run(run)
         self.ledger.log(f"started on {self.integration_branch} from {run['base_commit'][:12]}")
         self.commit_ledger("start run")
-        return {"ok": True, "integration_branch": self.integration_branch, "next": self.next_actions(run)}
+        return {"ok": True, "integration_branch": self.integration_branch, "baseline": baseline, "next": self.next_actions(run)}
 
     def replan(self):
         """Replaces the tasks nobody has started with the ones in an edited plan.json.
@@ -621,12 +639,20 @@ class SwarmRun:
         self.commit_ledger(f"close run as {outcome}")
         return {
             "ok": True,
+            "next": self.close_next_steps(run, outcome),
             "pull_request": {"head": self.integration_branch, "base": run["base_ref"]},
             "not_integrated": not_integrated,
             "needs_human": list_needs_human(run),
             "kept_worktrees_with_uncommitted_work": kept_worktrees,
             "invariants": invariants,
         }
+
+    def close_next_steps(self, run, outcome):
+        """Tells the lead what is left after close. The suite has already passed on the final code."""
+        if outcome != "done":
+            return ["report the result and anything not integrated to the user; there is nothing left to run"]
+        commit = self.git.run("rev-parse", "--short=12", "HEAD")
+        return [f"open a PR from {self.integration_branch} to {run['base_ref']}. The suite already passed on this code (commit {commit}), so do not run it again"]
 
     def has_external_pass(self, run):
         """Returns whether the external reviewer passed the code as it stands, or none is configured."""
@@ -716,8 +742,14 @@ class SwarmRun:
         """Runs the build once and the tests twice, and refuses to start on a broken, red or flaky baseline.
 
         The baseline tree is recorded as tested, so it has to pass the same
-        build and test that integration runs, not the tests alone.
+        build and test that integration runs, not the tests alone. A passing
+        preflight on the same code with the same commands already did this
+        work, so its result is reused instead of running the suite again.
         """
+        if self.has_matching_preflight(run):
+            self.ledger.log("baseline reused from preflight")
+            return BASELINE_REUSED
+
         build_command = run["commands"].get("build", "")
         if build_command:
             build = self.run_logged(run, build_command, self.root, "baseline-build")
@@ -727,10 +759,20 @@ class SwarmRun:
         first = self.run_logged(run, run["commands"]["test"], self.root, "baseline-1")
         second = self.run_logged(run, run["commands"]["test"], self.root, "baseline-2")
         if first["passed"] and second["passed"]:
-            return
+            return BASELINE_RAN
         if first["passed"] != second["passed"]:
             raise SwarmError(f"Baseline is flaky: the two runs disagree. Fix or quarantine first. Logs: {first['log']}, {second['log']}")
         raise SwarmError(f"Baseline is red. Fix the tests first. Log: {first['log']}")
+
+    def has_matching_preflight(self, run):
+        """Returns whether preflight passed on this exact code with this run's build and test commands."""
+        record = read_preflight_record(self.git)
+        if record is None:
+            return False
+        is_same_code = record.get("tree", "") == self.code_tree_id()
+        is_same_test = record.get("test", "") == run["commands"]["test"]
+        is_same_build = record.get("build", "") == run["commands"].get("build", "")
+        return is_same_code and is_same_test and is_same_build and record.get("baseline", "") == BASELINE_PASSING
 
     def require_clean_checkout(self):
         """Stops when the main checkout has changes outside the swarm ledger."""
@@ -937,33 +979,11 @@ class SwarmRun:
     def run_logged(self, run, command, directory, label):
         """Runs a shell command, writes its full output to a log and returns the tail."""
         timeout = run["limits"]["command_timeout_seconds"]
-        environment = dict(os.environ)
-        environment["SWARM_ROOT"] = str(self.root)
-        log_path = self.ledger.log_path(label)
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(log_path, "w") as log_file:
-            has_timed_out = False
-            return_code = 1
-            try:
-                completed = subprocess.run(command, shell=True, cwd=directory, env=environment, stdout=log_file, stderr=subprocess.STDOUT, timeout=timeout)
-                return_code = completed.returncode
-            except subprocess.TimeoutExpired:
-                has_timed_out = True
-
-        tail = read_tail(log_path)
-        if has_timed_out:
-            tail += f"\n[swarm] timed out after {timeout} seconds"
-        return {"passed": return_code == 0 and not has_timed_out, "log": str(log_path), "tail": tail}
+        return run_command_logged(command, directory, self.ledger.log_path(label), timeout, self.root)
 
     def code_tree_id(self):
         """Identifies the checked-out code, ignoring the ledger, so identical code is tested once."""
-        kept_entries = []
-        for entry in self.git.run("ls-tree", "HEAD").splitlines():
-            name = entry.split("\t", 1)[1]
-            if name == SWARM_DIRECTORY:
-                continue
-            kept_entries.append(entry)
-        return hashlib.sha256("\n".join(kept_entries).encode()).hexdigest()
+        return code_tree_id_of(self.git)
 
     def commit_ledger(self, message):
         """Commits the ledger files on the current branch when they have changed."""
@@ -1043,6 +1063,116 @@ class SwarmRun:
             return [f"add tasks for {reviewer}'s findings in a new wave to plan.json, then: replan, then fanout"]
         return [f"push {self.integration_branch} and open or update a draft PR, wait for {reviewer}, then: external-review <run-id> pass|changes_requested --findings \"...\""]
 
+
+
+class Preflight:
+    """Checks the baseline before the lead picks a tier: the build once and the tests twice.
+
+    It runs on the committed code and writes only inside the git directory, so
+    a lead that goes on to work at tier 0 has nothing of the swarm's to clean
+    up. start reuses a passing result for the same code and commands.
+    """
+
+    def __init__(self, start_directory):
+        self.root = find_repository_root(start_directory)
+        self.git = Git(self.root)
+        self.log_directory = git_common_directory(self.git) / PREFLIGHT_LOG_DIRECTORY
+
+    def check(self, test_command, build_command):
+        """Runs the baseline, records the result for start and says which tiers are open."""
+        changed = self.git.changed_paths_outside_swarm()
+        if changed:
+            raise SwarmError("Main checkout has uncommitted changes: " + ", ".join(changed[:10]) + ". Commit or stash them; start needs a clean checkout too.")
+
+        baseline, logs = self.run_baseline(test_command, build_command)
+        record = {"tree": code_tree_id_of(self.git), "test": test_command, "build": build_command, "baseline": baseline, "logs": logs}
+        preflight_path(self.git).write_text(json.dumps(record, indent=2) + "\n")
+        return {"ok": baseline == BASELINE_PASSING, "baseline": baseline, "logs": logs, "next": preflight_next_steps(baseline)}
+
+    def run_baseline(self, test_command, build_command):
+        """Returns the baseline verdict and the logs behind it."""
+        timeout = DEFAULT_LIMITS["command_timeout_seconds"]
+        logs = []
+        if build_command:
+            build = run_command_logged(build_command, self.root, self.log_directory / "build.log", timeout, self.root)
+            logs.append(build["log"])
+            if not build["passed"]:
+                return BASELINE_BUILD_FAILED, logs
+
+        first = run_command_logged(test_command, self.root, self.log_directory / "test-1.log", timeout, self.root)
+        second = run_command_logged(test_command, self.root, self.log_directory / "test-2.log", timeout, self.root)
+        logs.extend([first["log"], second["log"]])
+        if first["passed"] and second["passed"]:
+            return BASELINE_PASSING, logs
+        if first["passed"] != second["passed"]:
+            return BASELINE_FLAKY, logs
+        return BASELINE_RED, logs
+
+
+def preflight_next_steps(baseline):
+    """Turns a baseline verdict into the lead's next step. Only a passing baseline opens tier 2."""
+    if baseline == BASELINE_PASSING:
+        return ["tier 2 is open: write spec.md and plan.json with these same commands, then: start <run-id>, which reuses this baseline"]
+    if baseline == BASELINE_FLAKY:
+        return ["tier 2 is closed: the suite is flaky. Do the work yourself at tier 0, name the flaky test in your report (see the logs), leave .swarm/ alone, and do not fix or quarantine the test unless the user asks"]
+    if baseline == BASELINE_RED:
+        return ["tier 2 is closed: the suite fails before any change. Do the work at tier 0, name the failing tests in your report (see the logs), and offer a tier 0 pass to fix the tests first"]
+    return ["tier 2 is closed: the build fails before any change. Do the work at tier 0 and report the build failure (see the log)"]
+
+
+def git_common_directory(git):
+    """Returns the repository's shared git directory, which every worktree sees."""
+    return pathlib.Path(git.run("rev-parse", "--path-format=absolute", "--git-common-dir"))
+
+
+def preflight_path(git):
+    """Returns where preflight records its result, inside the git directory."""
+    return git_common_directory(git) / PREFLIGHT_FILE
+
+
+def read_preflight_record(git):
+    """Returns the last preflight result, or None when there is none or it cannot be read."""
+    path = preflight_path(git)
+    if not path.exists():
+        return None
+    try:
+        record = json.loads(path.read_text())
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(record, dict):
+        return None
+    return record
+
+
+def code_tree_id_of(git):
+    """Identifies the committed code, ignoring the swarm ledger, so identical code is tested once."""
+    kept_entries = []
+    for entry in git.run("ls-tree", "HEAD").splitlines():
+        name = entry.split("\t", 1)[1]
+        if name == SWARM_DIRECTORY:
+            continue
+        kept_entries.append(entry)
+    return hashlib.sha256("\n".join(kept_entries).encode()).hexdigest()
+
+
+def run_command_logged(command, directory, log_path, timeout, root):
+    """Runs a shell command, writes its full output to a log and returns the tail."""
+    environment = dict(os.environ)
+    environment["SWARM_ROOT"] = str(root)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(log_path, "w") as log_file:
+        has_timed_out = False
+        return_code = 1
+        try:
+            completed = subprocess.run(command, shell=True, cwd=directory, env=environment, stdout=log_file, stderr=subprocess.STDOUT, timeout=timeout)
+            return_code = completed.returncode
+        except subprocess.TimeoutExpired:
+            has_timed_out = True
+
+    tail = read_tail(log_path)
+    if has_timed_out:
+        tail += f"\n[swarm] timed out after {timeout} seconds"
+    return {"passed": return_code == 0 and not has_timed_out, "log": str(log_path), "tail": tail}
 
 if __name__ == "__main__":
     main()

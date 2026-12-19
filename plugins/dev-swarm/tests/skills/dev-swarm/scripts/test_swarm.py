@@ -1106,5 +1106,95 @@ class DeepReviewTest(SwarmTestCase):
         self.assertIn("external_review", " ".join(result["problems"]))
 
 
+class PreflightTest(SwarmTestCase):
+    """preflight checks the baseline before routing, so a flaky or red suite never reaches tier 2."""
+
+    FLAKY_COMMAND = 'count=$(cat "$SUITE_COUNTER" 2>/dev/null | wc -l); echo run >> "$SUITE_COUNTER"; [ "$count" -eq 0 ]'
+
+    def test_a_passing_baseline_opens_tier_2_and_writes_nothing_in_the_work_tree(self):
+        code, result = self.swarm("preflight", "--test", "sh run_tests.sh")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["baseline"], "passing")
+        self.assertIn("start", " ".join(result["next"]))
+        self.assertEqual(self.suite_run_count(), 2)
+        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=all"), "")
+
+    def test_a_flaky_baseline_sends_the_lead_to_tier_0(self):
+        code, result = self.swarm("preflight", "--test", self.FLAKY_COMMAND)
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result["baseline"], "flaky")
+        next_steps = " ".join(result["next"])
+        self.assertIn("tier 0", next_steps)
+        self.assertIn("name the flaky test", next_steps)
+        self.assertIn("leave .swarm/ alone", next_steps)
+        self.assertFalse((self.repo / ".swarm").exists())
+
+    def test_a_red_baseline_closes_tier_2(self):
+        self.write("BREAK", "")
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", "break the suite")
+        code, result = self.swarm("preflight", "--test", "sh run_tests.sh")
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result["baseline"], "red")
+        self.assertIn("tier 0", " ".join(result["next"]))
+
+    def test_a_failing_build_closes_tier_2(self):
+        code, result = self.swarm("preflight", "--test", "sh run_tests.sh", "--build", "exit 1")
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result["baseline"], "build_failed")
+
+    def test_refuses_a_dirty_checkout(self):
+        self.write("src/a.txt", "edited\n")
+        code, result = self.swarm("preflight", "--test", "sh run_tests.sh")
+        self.assertEqual(code, 2, result)
+        self.assertIn("uncommitted changes", result["error"])
+
+    def test_start_reuses_a_passing_preflight(self):
+        self.swarm("preflight", "--test", "sh run_tests.sh")
+        self.write_plan([self.task("a", ["src/a.txt"])])
+
+        code, result = self.swarm("start", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["baseline"], "reused from preflight")
+        self.assertEqual(self.suite_run_count(), 2)
+
+    def test_start_runs_the_baseline_again_when_the_code_changed(self):
+        self.swarm("preflight", "--test", "sh run_tests.sh")
+        self.write("src/c.txt", "changed after preflight\n")
+        self.git("commit", "--quiet", "--all", "-m", "change after preflight")
+        self.write_plan([self.task("a", ["src/a.txt"])])
+
+        code, result = self.swarm("start", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["baseline"], "ran twice")
+        self.assertEqual(self.suite_run_count(), 4)
+
+    def test_start_runs_the_baseline_again_when_the_commands_differ(self):
+        self.swarm("preflight", "--test", "sh ./run_tests.sh")
+        self.write_plan([self.task("a", ["src/a.txt"])])
+
+        code, result = self.swarm("start", RUN_ID)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.suite_run_count(), 4)
+
+
+class CloseNextStepTest(SwarmTestCase):
+    """close done tells the lead the suite already passed, so it opens the PR instead of testing again."""
+
+    def test_close_done_names_the_tested_commit_and_the_pull_request(self):
+        self.start_run([self.task("a", ["src/a.txt"])])
+        self.finish_task("a", "src/a.txt")
+        self.gate_and_approve("a")
+        self.swarm("integrate", RUN_ID)
+        self.write(f".swarm/{RUN_ID}/report.md", "# Report\n")
+
+        code, result = self.swarm("close", RUN_ID, "done")
+        self.assertEqual(code, 0, result)
+        next_steps = " ".join(result["next"])
+        self.assertIn(f"open a PR from {INTEGRATION_BRANCH} to main", next_steps)
+        self.assertIn(self.git("rev-parse", "--short=12", "HEAD"), next_steps)
+        self.assertIn("do not run it again", next_steps)
+
+
 if __name__ == "__main__":
     unittest.main()
