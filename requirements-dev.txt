@@ -1,0 +1,2 @@
+# Development and CI only. The skills' own scripts use the standard library.
+PyYAML>=6.0

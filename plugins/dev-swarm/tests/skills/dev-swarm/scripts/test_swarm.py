@@ -6,13 +6,16 @@ Run from the repository root:
 """
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
 import unittest
 
-SCRIPT_PATH = pathlib.Path(__file__).resolve().parents[4] / "skills" / "dev-swarm" / "scripts" / "swarm.py"
+SOURCE_SCRIPT_PATH = pathlib.Path(__file__).resolve().parents[4] / "skills" / "dev-swarm" / "scripts" / "swarm.py"
+# The relocation test points this at an installed copy of the skill.
+SCRIPT_PATH = pathlib.Path(os.environ.get("SWARM_SCRIPT_PATH", "") or SOURCE_SCRIPT_PATH)
 RUN_ID = "2026-12-16-demo"
 INTEGRATION_BRANCH = f"swarm/{RUN_ID}/integration"
 

@@ -429,6 +429,7 @@ class ReportWriter:
         """Returns the generated Markdown that follows the lead's summary."""
         sections = [
             self.render_execution(),
+            self.render_participation(),
             self.render_tally(),
             self.render_register(),
             self.render_sources(),
@@ -445,6 +446,29 @@ class ReportWriter:
         if execution == APPROVAL_APPROVED:
             return f"## Execution\n\nFixtures ran the target's code in throwaway clones at `{self.state['base_commit'][:12]}`: {runs} recorded runs."
         return "## Execution\n\nNot executed. The user declined running the target's code, so no finding is REPRODUCED and every P0 and P1 is a static or design claim."
+
+    def render_participation(self):
+        """Names the seats that submitted, so a lone reviewer or an absent second model is stated, never implied."""
+        seats = []
+        for entry in self.state.get("coverage", []):
+            if entry["seat"] not in seats:
+                seats.append(entry["seat"])
+
+        internal_seats = []
+        for seat in seats:
+            if seat != SEAT_EXTERNAL:
+                internal_seats.append(seat)
+
+        lines = ["## Who reviewed", ""]
+        if len(internal_seats) == 1:
+            lines.append(f"Single reviewer: only the {internal_seats[0]} seat submitted findings, so discovery was not independent.")
+        else:
+            lines.append(f"Seats that submitted findings: {', '.join(internal_seats) or 'none'}.")
+        if SEAT_EXTERNAL in seats:
+            lines.append("Second model: its reply was added under the external seat.")
+        else:
+            lines.append("Second model: no reply was added, so this report holds no external review.")
+        return "\n".join(lines)
 
     def render_tally(self):
         """Counts findings by severity and evidence class."""

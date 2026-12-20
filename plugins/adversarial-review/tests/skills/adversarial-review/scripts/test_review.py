@@ -14,7 +14,9 @@ import tempfile
 import time
 import unittest
 
-SCRIPT_PATH = pathlib.Path(__file__).resolve().parents[4] / "skills" / "adversarial-review" / "scripts" / "review.py"
+SOURCE_SCRIPT_PATH = pathlib.Path(__file__).resolve().parents[4] / "skills" / "adversarial-review" / "scripts" / "review.py"
+# The relocation test points this at an installed copy of the skill.
+SCRIPT_PATH = pathlib.Path(os.environ.get("REVIEW_SCRIPT_PATH", "") or SOURCE_SCRIPT_PATH)
 REVIEW_ID = "2026-12-16-tool"
 
 APP_SOURCE = """def load(path):
@@ -525,6 +527,37 @@ class ReportTest(ReviewTestCase):
         self.ledger("summary.md").write_text("Recommendation: Requires remediation\n")
         result = self.ok("report", REVIEW_ID)
         self.assertIn("Not executed.", pathlib.Path(result["report"]).read_text())
+
+
+class ParticipationTest(ReviewTestCase):
+    def write_report(self):
+        """Writes a summary, runs report and returns the report text."""
+        self.ok("merge", REVIEW_ID)
+        self.ledger("summary.md").write_text("Recommendation: Requires remediation\n")
+        result = self.ok("report", REVIEW_ID)
+        return pathlib.Path(result["report"]).read_text()
+
+    def test_a_lone_seat_is_reported_as_a_single_reviewer_with_no_external_review(self):
+        self.start(is_execution_approved=False)
+        self.add("state", [self.finding(severity="P3")])
+        report = self.write_report()
+        self.assertIn("Single reviewer: only the state seat submitted findings", report)
+        self.assertIn("Second model: no reply was added, so this report holds no external review.", report)
+
+    def test_an_external_review_is_reported_only_after_its_reply_is_added(self):
+        self.start(is_execution_approved=False)
+        self.add("state", [self.finding(severity="P3")])
+        self.add("architecture", [])
+        self.add("external", [], model="other-model")
+        report = self.write_report()
+        self.assertIn("Seats that submitted findings: state, architecture.", report)
+        self.assertIn("Second model: its reply was added under the external seat.", report)
+
+    def test_the_external_seat_cannot_be_added_without_a_reply_file(self):
+        self.start(is_execution_approved=False)
+        code, result = self.review("add", REVIEW_ID, str(self.ledger("findings/never-written.json")), "--seat", "external", "--model", "other-model")
+        self.assertNotEqual(code, 0, result)
+        self.assertEqual(self.state().get("coverage", []), [])
 
 
 class RobustnessTest(ReviewTestCase):

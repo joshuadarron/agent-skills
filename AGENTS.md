@@ -41,6 +41,10 @@ Each of these shipped as a bug in dev-swarm 0.1.0.
 ## 4. Packaging
 
 - A skill's folder name equals the `name` in its frontmatter, and `description` is required. CI checks both.
+- Frontmatter is parsed as YAML. Quote or fold (`>-`) any value that contains `: `. Metadata values are quoted strings.
+- A skill that needs more than text declares it: `metadata.<mode>-requires` (a comma list from `CAPABILITIES` in `scripts/validate_skill.py`) plus `metadata.fallback`, and says in its body what it does when the capability is missing. The body is what the model follows; the metadata only feeds `catalog.json`.
+- `plugins/<name>/skills/<skill>/` is the only source. `scripts/build_skills.py` generates the portable copies in `dist/`: it drops `allowed-tools` (recorded in the catalog, never granted) and turns `${CLAUDE_SKILL_DIR}` into `<skill-dir>`. Never edit `dist/` or commit it.
+- A skill links only to files in its own folder. The validator rejects a link that leaves it or names a missing file.
 - Any change under `plugins/<name>/` needs a version bump in that plugin's `plugin.json`. CI fails without it.
 - Releases zip each skill folder on its own. Everything a skill needs at runtime lives inside its folder; tests live outside it.
 - `${CLAUDE_SKILL_DIR}` is substituted in the `SKILL.md` body and in `allowed-tools`, not in reference files. Put the full command in `SKILL.md`.
@@ -56,8 +60,10 @@ Each of these shipped as a bug in dev-swarm 0.1.0.
 ## Before you open a PR
 
 ```
-bash scripts/package-skills.sh plugins/<name> /tmp/dist
-python3 -m unittest discover -s tests/scripts                             # if you touched scripts/
+python3 -m pip install -r requirements-dev.txt                            # once
+python3 scripts/build_skills.py build /tmp/dist                           # every skill, ZIP and the catalog
+bash scripts/package-skills.sh plugins/<name> /tmp/dist-plugin
+python3 -m unittest discover -s tests/scripts                             # if you touched scripts/ or a SKILL.md
 python3 plugins/dev-swarm/tests/skills/dev-swarm/scripts/test_swarm.py   # if you touched dev-swarm
 ```
 

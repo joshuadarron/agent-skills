@@ -61,16 +61,21 @@ claude plugin install dev-swarm@joshuadarron-plugins
 npx skills add joshuadarron/claude-plugins --skill rival-test -a claude-code -g
 ```
 
-**In the Claude app** (no Claude Code): download a skill's ZIP from [Releases](https://github.com/joshuadarron/claude-plugins/releases), then open Plugins in the sidebar, click Add, then Upload plugin. If your sidebar still shows Customize, use Customize > Skills > + > Create skill > Upload a skill. Code execution must be on (Settings > Capabilities). `dev-swarm` and `pr-review` need a shell and git, so they are Claude Code only.
+**In the Claude app** (no Claude Code): download a skill's ZIP from [Releases](https://github.com/joshuadarron/claude-plugins/releases), then open Plugins in the sidebar, click Add, then Upload plugin. If your sidebar still shows Customize, use Customize > Skills > + > Create skill > Upload a skill. Code execution must be on (Settings > Capabilities). `dev-swarm`, `adversarial-review` and `pr-review` need a shell and git, which the app does not have, so there they can only run their fallbacks.
+
+**On other hosts** (ChatGPT, Codex, Gemini CLI, your own API client): the same ZIPs are portable [Agent Skills](https://agentskills.io/specification) folders. [docs/hosts.md](docs/hosts.md) has the steps for each host and says plainly what was tested. So far that is Claude Code only.
 
 ## Requirements
 
 | Plugin | Needs |
 |---|---|
-| All | [Claude Code](https://code.claude.com/docs) |
-| `dev-swarm` | Python 3.9+, git 2.31+, and a repo with a passing test command |
+| All | A host that reads Agent Skills. [Claude Code](https://code.claude.com/docs) is the one tested |
+| `dev-swarm` | Python 3.9+, git 2.31+, a host that can spawn subagents, and a repo with a passing test command |
+| `adversarial-review` | Python 3.9+, git, and a host that can spawn subagents |
 | `dev-standards` | The `gh` CLI, signed in, for `pr-review` |
 | `daily-brief` | Connectors for the tools you want covered (Drive, Calendar, Gmail, Slack, Notion, GitHub) |
+
+Installing a skill grants it no tools. When something a skill needs is missing, it says what it skipped and what it did instead. [docs/hosts.md](docs/hosts.md) lists each skill's fallback.
 
 ## How these are built
 
@@ -93,12 +98,32 @@ plugins/<name>/
     references/                   loaded only when needed
     scripts/                      executed, never loaded into context
   tests/                          mirrors the skill tree, not packaged
-scripts/package-skills.sh         validates and zips skills
-scripts/validate_skill.py         frontmatter and em-dash checks used by the packager
+scripts/build_skills.py           builds dist/: portable skills, ZIPs and catalog.json
+scripts/package-skills.sh         validates and zips one plugin's skills
+scripts/validate_skill.py         YAML frontmatter, link and em-dash checks used by both
+scripts/release-plugins.sh        stages everything, then publishes per-plugin releases
 scripts/check_plugin_version.py   PR version-bump check
+docs/hosts.md                     install steps and test status for each host
+dist/                             build output, not committed
 tests/scripts/                    tests for the scripts above
 AGENTS.md                         rules for changing skills (CLAUDE.md imports it)
 ```
+
+## Build and test
+
+The skills are edited in `plugins/<name>/skills/<skill>/` and nowhere else. Everything under `dist/` is generated from them.
+
+```
+python3 -m pip install -r requirements-dev.txt                       # PyYAML, for the validator
+python3 scripts/validate_skill.py plugins/*/skills/*                 # validate every skill
+python3 scripts/build_skills.py build dist                           # build all skills, ZIPs and the catalog
+python3 scripts/build_skills.py build dist --collection daily-brief  # build one collection
+python3 scripts/build_skills.py build dist --skill rival-test        # package one skill
+bash scripts/package-skills.sh plugins/daily-brief /tmp/dist         # one plugin's release ZIPs
+python3 -m unittest discover -s tests/scripts                        # tests for the scripts above
+```
+
+A build is all or nothing: every skill is validated, written, zipped and read back in a staging folder before `dist/` changes. The tests need bash, git and Python 3.9+. On Windows, run them under WSL.
 
 ## Contributing
 

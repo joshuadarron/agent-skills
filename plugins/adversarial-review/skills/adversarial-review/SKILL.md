@@ -2,6 +2,11 @@
 name: adversarial-review
 description: Use when asked for an adversarial review, red-team or failure-mode audit of a codebase, plugin, skill or orchestration system (not a plan, and not a single PR). Runs independent discovery seats, executes failure injection in throwaway clones, challenges every finding, and merges in a second model's review.
 allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/review.py" *)
+compatibility: "Needs a shell, Python 3.9+ and Git. Independent seats need a host that can spawn subagents. The external seat needs a second model that the user runs."
+metadata:
+  review-requires: "shell,python3,git,subagents"
+  external-requires: "second-model"
+  fallback: "single-reviewer-labeled"
 ---
 
 # Adversarial Review
@@ -45,6 +50,12 @@ Eight at most. Spawn each with the full script command above, its role file, `in
 | Second model | `export` writes a packet the user runs in another model; add its reply with `--seat external --model <name>` |
 | Challenge | `failure-injection`, `defense` (on a different model from the finder when you can choose) |
 | Verify | `fact-checker` |
+
+## When the host cannot run seats
+
+- No shell, Python or git: the script cannot run. Stop and say what is missing.
+- No way to spawn subagents: seats are not independent. Say so and offer a single-reviewer pass: one `add` under one seat and no challenge wave. Start the summary with "Single reviewer: findings were not independently challenged." Never write several seats' files yourself. `report` still refuses a P0 or P1 without an independent challenge; when it does, deliver the findings under that label and say why there is no report.
+- No reply from a second model: never run `add --seat external`. The summary says the second model did not review.
 
 ## Rules
 

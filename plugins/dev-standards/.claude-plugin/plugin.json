@@ -1,7 +1,7 @@
 {
   "name": "dev-standards",
   "description": "Code taste standards and an auto-verdict PR review skill",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": {
     "name": "Joshua Phillips"
   }

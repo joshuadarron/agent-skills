@@ -1,6 +1,10 @@
 ---
 name: research-team
 description: Run deep research with a lead agent and subagents that each have one specific job, namely scoped parallel researchers, a skeptic that hunts for disconfirming evidence, and an independent verifier that checks every load-bearing claim against its source, then a single-threaded synthesis with citations. Use when asked for deep research, a research team, a literature or market review, a landscape scan, or any question that needs many sources checked.
+compatibility: "The full team needs a host that can spawn subagents and a web search or page-fetch tool. Without them it runs as labeled sequential analysis on supplied sources."
+metadata:
+  team-requires: "subagents,web-search"
+  fallback: "sequential-labeled"
 ---
 
 # Research Team
@@ -89,7 +93,11 @@ Offer the full findings files and protocol as a doc.
 
 ## Without subagents
 
-If no agent-spawning tool is available, say so in one line and run the roles as separate passes in order. Write each role's output to its file, and start the skeptic and verifier passes by rereading only the files they are allowed to see. Those passes share your context, so they are not clean-context checks: say so in the method note.
+If no agent-spawning tool is available, say so in one line and run the roles as separate passes in order. Write each role's output to its file, and start the skeptic and verifier passes by rereading only the files they are allowed to see. Those passes share your context, so they are not clean-context checks: start the method note with "Sequential analysis: one agent played every role."
+
+## Without web access
+
+If no search or page-fetch tool is available, say so before the answer. Work only from sources the user supplied, and mark every other claim "assumption, not sourced". Sourced facts and assumptions never share a sentence.
 
 ## Rules
 

@@ -79,6 +79,19 @@ The tests drive the CLI against throwaway repositories. They live outside the sk
 - The Windows path. There are no process groups there, so only the shell is killed on timeout.
 - Inventory symbols for languages other than Python and Markdown. Other files are covered at file level only.
 
+## Changes in 0.1.1
+
+- The report has a "Who reviewed" section. It names the seats that submitted, says "Single reviewer" when only one did, and says whether a second model's reply was added. A lone reviewer or a missing external review is now stated by the script, not left to the summary.
+- The skill declares what it needs (`compatibility`, `metadata`) and what it does without subagents or a second model.
+- Release ZIPs are portable copies: `${CLAUDE_SKILL_DIR}` becomes `<skill-dir>`, and `allowed-tools` is left out.
+- The tests can run against an installed copy (`REVIEW_SCRIPT_PATH`).
+
 ## Changes in 0.1.0
 
 First release.
+
+## Other hosts
+
+In Claude Code this collection installs as a plugin: `/plugin install adversarial-review --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install adversarial-review@joshuadarron-plugins`.
+
+The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. A full review needs a shell, Python 3.9+, Git, a host that can spawn subagents, and a second model you run yourself. Without subagents the result is labeled as a single reviewer's; without a second model's reply the report says none was added. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

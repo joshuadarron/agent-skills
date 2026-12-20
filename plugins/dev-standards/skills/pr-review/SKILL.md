@@ -1,7 +1,11 @@
 ---
 name: pr-review
 description: Review a GitHub pull request against Joshua's standards and submit an approve or request-changes verdict without asking. Use when given a PR number or URL to review, or when asked to review a diff or branch.
-allowed-tools: Bash(bash ${CLAUDE_SKILL_DIR}/checks.sh *)
+allowed-tools: Bash(bash "${CLAUDE_SKILL_DIR}/checks.sh" *)
+compatibility: "A full review needs a shell and the gh CLI, signed in with access to the pull request. A supplied diff gets a limited review with no verdict."
+metadata:
+  full-requires: "shell,gh"
+  fallback: "limited-review"
 ---
 
 # PR Review
@@ -11,7 +15,7 @@ Review the PR, decide, and submit the review. Do not ask for permission to appro
 ## Hard rules
 
 - Never merge, enable auto-merge, close, or push to the PR branch. Merging belongs to the engineer, or to another maintainer for outside contributors.
-- Submit exactly one verdict: `--approve` or `--request-changes`. Never use `--comment` as a way to avoid deciding.
+- Submit exactly one verdict: `--approve` or `--request-changes`. Never use `--comment` as a way to avoid deciding. The one exception is a limited review (below), which submits nothing.
 - If `gh pr review --approve` fails because you are the PR author, submit the same body with `--comment` and state the verdict on its first line.
 
 ## Procedure
@@ -19,14 +23,22 @@ Review the PR, decide, and submit the review. Do not ask for permission to appro
 1. Load the `dev-standards:code-taste` skill. It is the coding standard for this review.
 2. Run the deterministic checks:
    ```
-   bash ${CLAUDE_SKILL_DIR}/checks.sh <pr-number-or-url>
+   bash "${CLAUDE_SKILL_DIR}/checks.sh" <pr-number-or-url>
    ```
-   Every line starting with `BLOCKING:` goes into the review as a blocking item, word for word. Every line starting with `NIT:` goes in as a nit, word for word. Do not re-verify what the script already decided.
+   Every line starting with `BLOCKING:` goes into the review as a blocking item, word for word. Every line starting with `NIT:` goes in as a nit, word for word. Do not re-verify what the script already decided. A line starting with `UNKNOWN:` is a check that could not be decided. Report it as unknown, never as passed. If the script exits 3, see the limited review below.
 3. Read the linked issue(s), if any, in full: `gh issue view <n>`.
 4. Read the full diff: `gh pr diff <n>`. For any change whose correctness depends on surrounding code, read the whole file, not only the hunk.
 5. Run local checks when the repo is checked out: the project's typecheck, lint, and tests for the touched packages. Failures are blocking.
 6. Go through the checklist below and classify every finding by severity.
 7. Submit the review with inline comments and the summary body.
+
+## Limited review
+
+The script checks for `gh`, its sign-in and access to the pull request before anything else. It exits 3 when one of them is missing, or when the merge-conflict or CI check could not be decided. Rerun it once. If it still exits 3, or there is no shell, or you were given only a diff:
+
+- Review what you have against the checklist.
+- List every check the script could not decide as unknown, with its reason. A check that never ran is unknown, not passed.
+- Return the findings in the conversation under the heading `Limited review: no verdict`. Submit nothing, and do not say approve or request changes: a verdict needs the merge-conflict and CI checks.
 
 ## Checklist
 

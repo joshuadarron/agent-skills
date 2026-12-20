@@ -1,7 +1,14 @@
 ---
 name: dev-swarm
-description: Use when a development task might benefit from parallel agents: decides whether to fan out, then plans, runs worktree workers, gates, reviews and integrates through a file-based ledger.
+description: >-
+  Use when a development task might benefit from parallel agents: decides
+  whether to fan out, then plans, runs worktree workers, gates, reviews and
+  integrates through a file-based ledger.
 allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/swarm.py" *)
+compatibility: "Tiers 2 and 3 need a shell, Python 3.9+, Git 2.31+ with worktrees, and a host that can spawn subagents. Tier 0 needs none of them."
+metadata:
+  parallel-requires: "shell,python3,git,worktrees,subagents"
+  fallback: "single-agent"
 ---
 
 # Dev Swarm
@@ -20,6 +27,13 @@ State the tier and a one-line reason, then act.
 | 3. Hosted handoff | Many hours of work, or more than 5 concurrent workers | Plan and `start` as in tier 2, then `close <run-id> handoff` and stop |
 
 Shared files (schemas, configs, lockfiles, shared types) go into one task or an earlier wave of their own. If the repo has no usable tests, offer a tier 0 "write the tests first" pass.
+
+## When the host cannot fan out
+
+Tiers 2 and 3 need a shell, Python 3.9+, git worktrees and a way to spawn subagents. If `preflight` cannot run, or the host cannot spawn subagents, say which one is missing. Then:
+
+- The task fits one agent: do it at tier 0.
+- The task needs isolated parallel writes: return the plan and name the blocker. Do not imitate workers in one working tree.
 
 ## Rules for every tier
 

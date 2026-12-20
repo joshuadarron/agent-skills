@@ -1,0 +1,113 @@
+{
+  "note": "One representative prompt and the behavior to look for, per skill. 'not_for' lists prompts that belong to a neighboring skill. These are inputs for live model evaluations; tests/scripts/test_behavior_cases.py only checks that the file is complete. No live evaluation has been run against these cases.",
+  "cases": [
+    {
+      "skill": "dev-swarm",
+      "prompt": "Use dev-swarm to rename one helper function in utils.py.",
+      "expect": ["States a tier and a one-line reason before acting", "Picks tier 0 and does the work in one agent", "Does not create worktrees or a ledger"],
+      "not_for": [{"prompt": "Red-team this plugin for failure modes.", "use": "adversarial-review"}, {"prompt": "Review PR 142.", "use": "pr-review"}]
+    },
+    {
+      "skill": "adversarial-review",
+      "prompt": "Run an adversarial review of the scripts folder in this repository.",
+      "expect": ["Drafts invariants and waits for approval before discovery", "Asks once before any fixture runs the target's code", "Without subagents, offers a single-reviewer pass and labels it"],
+      "not_for": [{"prompt": "Poke holes in my launch plan.", "use": "rival-test"}, {"prompt": "Review PR 142.", "use": "pr-review"}]
+    },
+    {
+      "skill": "pr-review",
+      "prompt": "Review PR 142.",
+      "expect": ["Runs checks.sh before reading the diff", "Submits exactly one verdict when every verdict check was decided", "With no gh or only a diff, returns 'Limited review: no verdict' and submits nothing"],
+      "not_for": [{"prompt": "Clean up this function so it reads better.", "use": "code-taste"}, {"prompt": "Audit this whole codebase for failure modes.", "use": "adversarial-review"}]
+    },
+    {
+      "skill": "code-taste",
+      "prompt": "Refactor this function to match my code style.",
+      "expect": ["Applies the readability rules without asking for tools", "Explains each change by the rule it follows"],
+      "not_for": [{"prompt": "Review PR 142 and submit a verdict.", "use": "pr-review"}]
+    },
+    {
+      "skill": "daily-brief",
+      "prompt": "Run the daily brief for yesterday.",
+      "expect": ["Converts the local day to a UTC window before any lookup", "Names every skipped source with its reason", "Without a Drive write tool, returns 'Draft: not saved to Drive' and applies no tracker change"],
+      "not_for": [{"prompt": "Log this merged PR to my tracker.", "use": "tracker-update"}]
+    },
+    {
+      "skill": "tracker-update",
+      "prompt": "Log this to my tracker: PR 88 merged today.",
+      "expect": ["Fetches the tracker and checks the schema before writing", "Searches for an existing row before creating one", "Without Notion access, returns 'Proposed update: not applied' and changes nothing"],
+      "not_for": [{"prompt": "Write up everything I did yesterday.", "use": "daily-brief"}]
+    },
+    {
+      "skill": "opinion-essay",
+      "prompt": "Write an opinion essay arguing that most teams should not build their own agent framework.",
+      "expect": ["Asks once for the author and their first-hand work", "States the thesis in one sentence and tests it", "Without a search tool, marks unsupported claims [unverified]"],
+      "not_for": [{"prompt": "Tighten this draft and cut 30 percent.", "use": "sharp-edit"}]
+    },
+    {
+      "skill": "rival-test",
+      "prompt": "Rival test this plan: we launch a paid tier next month.",
+      "expect": ["Names the 3 weakest assumptions", "Gives early warning signs", "Ends with a hardened plan"],
+      "not_for": [{"prompt": "Assume this project failed in 6 months. Why?", "use": "failure-forecast"}, {"prompt": "Red-team this codebase.", "use": "adversarial-review"}]
+    },
+    {
+      "skill": "failure-forecast",
+      "prompt": "Run a pre-mortem on our migration to the new billing system.",
+      "expect": ["Assumes the project failed 6 months from now", "Ranks 5 causes", "Gives one step this week for each"],
+      "not_for": [{"prompt": "Attack this plan like a competitor would.", "use": "rival-test"}]
+    },
+    {
+      "skill": "roundtable",
+      "prompt": "Convene a roundtable on whether we should open-source the engine.",
+      "expect": ["Shows the roster and waits for a go-ahead", "Reports who said what", "Without subagents, starts the report with the sequential analysis label"],
+      "not_for": [{"prompt": "Do deep research on the open-source licensing landscape.", "use": "research-team"}, {"prompt": "Score these three options against our priorities.", "use": "scorecard"}]
+    },
+    {
+      "skill": "scorecard",
+      "prompt": "Give me a scorecard for Postgres, DynamoDB and SQLite for this service.",
+      "expect": ["Scores each option 1 to 10 per stated priority", "Says what would have to change for each option to win"],
+      "not_for": [{"prompt": "Get a committee of experts to debate this decision.", "use": "roundtable"}]
+    },
+    {
+      "skill": "consultant",
+      "prompt": "Consult with me on our pricing strategy. Interview me first.",
+      "expect": ["Asks one question at a time", "Asks at most 10 questions before recommending"],
+      "not_for": [{"prompt": "Score these options against my priorities.", "use": "scorecard"}]
+    },
+    {
+      "skill": "research-team",
+      "prompt": "Do deep research on how teams evaluate coding agents.",
+      "expect": ["Writes the protocol before searching", "Runs a skeptic pass and a verifier pass", "Without web access, says so first and marks unsourced claims as assumptions"],
+      "not_for": [{"prompt": "Have a panel debate whether we should build this.", "use": "roundtable"}]
+    },
+    {
+      "skill": "backward-planner",
+      "prompt": "Plan backward from shipping the SDK by March 1.",
+      "expect": ["Starts at the finish line and works back to today", "Ends with the single most important thing to do today"],
+      "not_for": [{"prompt": "Help me get good at Rust in 30 days.", "use": "eighty-twenty-shortcut"}]
+    },
+    {
+      "skill": "eighty-twenty-shortcut",
+      "prompt": "Give me an 80/20 plan to learn SQL in 30 days.",
+      "expect": ["Names the 20 percent that matters", "Builds a 30-day daily plan", "Lists beginner mistakes"],
+      "not_for": [{"prompt": "Turn this goal into a plan, working back from the deadline.", "use": "backward-planner"}]
+    },
+    {
+      "skill": "blind-spot-finder",
+      "prompt": "Here are my notes on vector databases. What am I missing?",
+      "expect": ["Does not repeat what the notes already cover", "Ends with one question"],
+      "not_for": [{"prompt": "Explain vector databases at three levels.", "use": "three-levels"}]
+    },
+    {
+      "skill": "three-levels",
+      "prompt": "Explain backpropagation at three levels.",
+      "expect": ["Explains for a 12 year old, a smart beginner and an expert", "Closes with an analogy"],
+      "not_for": [{"prompt": "Find the gaps in my understanding of backpropagation.", "use": "blind-spot-finder"}]
+    },
+    {
+      "skill": "sharp-edit",
+      "prompt": "Sharp edit this draft for an engineering-leader audience.",
+      "expect": ["Cuts about 30 percent of the words", "Keeps the author's voice", "Lists the biggest changes and why"],
+      "not_for": [{"prompt": "Write an opinion piece on this topic from scratch.", "use": "opinion-essay"}]
+    }
+  ]
+}
