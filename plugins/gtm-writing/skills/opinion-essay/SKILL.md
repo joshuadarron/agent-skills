@@ -1,6 +1,10 @@
 ---
 name: opinion-essay
 description: Plan, draft and review an opinion essay (a thought-leadership post, a take on a trend, a contrarian argument) for developers, engineering leaders and technical buyers, published under a named person or on the company blog. Use when asked to write an opinion piece, a thought-leadership post, a take, an essay arguing a position, or to review one before it ships.
+compatibility: "Research steps use a web search or page-fetch tool when the host has one. Without it the skill works from the evidence the author supplies."
+metadata:
+  research-requires: "web-search"
+  fallback: "supplied-evidence"
 ---
 
 # Opinion Essay
@@ -46,6 +50,8 @@ If the claim fails any test, revise it before outlining. It is fine to discover 
 ## Step 2: Gather the support
 
 List every point the essay will make. For each, record its support: our own measurement, a named incident from our work, a code or config example, a linked source, or a named example from elsewhere. Anything with no support gets cut, narrowed to the author's own experience, or sourced.
+
+If no search or page-fetch tool is available, say so, use only the evidence the author supplied, and mark every other factual claim `[unverified]` in the draft. The review fails while any `[unverified]` mark remains.
 
 ## Step 3: Map the other side
 

@@ -51,3 +51,9 @@ Add a `--skill` flag per skill you want. `npx skills update` pulls newer version
 ## Releasing changes
 
 Edit the skills, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skills and fails the PR if the version wasn't bumped. Merging to master publishes a `prompt-patterns-v<version>` release with one ZIP per skill.
+
+## Other hosts
+
+In Claude Code this collection installs as a plugin: `/plugin install prompt-patterns --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install prompt-patterns@joshuadarron-plugins`.
+
+The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. Nine of the eleven skills need nothing but text. `roundtable` and `research-team` use subagents and web search when the host has them, and otherwise run as labeled sequential analysis. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

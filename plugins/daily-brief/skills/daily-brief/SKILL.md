@@ -1,6 +1,15 @@
 ---
 name: daily-brief
-description: Write a person's daily work brief for a past day: gather activity from Claude chats, GitHub, Calendar, Drive, Gmail, Slack and Notion, create a Google Doc, and update their Notion tracker. Use when asked to run the daily brief.
+description: >-
+  Write a person's daily work brief for a past day: gather activity from
+  Claude chats, GitHub, Calendar, Drive, Gmail, Slack and Notion, create a
+  Google Doc, and update their Notion tracker. Use when asked to run the
+  daily brief.
+compatibility: "Each source needs its own connector or CLI on the host. Missing sources are skipped and named. Saving needs Google Drive and Notion; without them the brief comes back as a draft."
+metadata:
+  gather-requires: "chat-history,github,calendar,drive,gmail,slack,notion"
+  write-requires: "drive,notion"
+  fallback: "draft"
 ---
 
 # Daily Brief
@@ -19,9 +28,9 @@ Yesterday in the person's time zone, 12:00 AM to 11:59 PM local, unless the call
 
 ## 2. Gather
 
-Pull what they did in the window from all of these. Skip any source that is unavailable without failing, and name skipped sources in the Conclusion.
+Pull what they did in the window from all of these. Skip any source that is unavailable without failing, and name each skipped source in the Conclusion with its reason: no tool for it on this host, access denied, or the call failed.
 
-a. **Claude chats**: recent_chats with after/before set to the window, then conversation_search / read_conversation when a snippet is too thin.
+a. **Assistant chats**: the person's conversation history on this host, read only through a history tool they have authorized and limited to the window. In Claude that is recent_chats with after/before set to the window, then conversation_search / read_conversation when a snippet is too thin. A host with no such tool skips this source.
 
 b. **GitHub** via the gh CLI for their user, mainly their orgs' repos: commits authored in the window, PRs opened, reviewed or merged, issues filed or commented on. Search queries need is:pull-request or is:issue. Retry once on a 502. Also check memory files for untagged dated lines from Claude Code sessions dated that day, if memory tools are available.
 
@@ -39,6 +48,10 @@ g. **Notion**, in their workspace:
    - Notion meeting notes for the day (query-meeting-notes), treated like (c).
 
 Leave out personal, family and health matters entirely. This is a work log. Merge duplicates across sources into one item.
+
+## If saving is unavailable
+
+Before step 3, check that a Drive tool can create files under the root folder. If none can, or a create call in step 3 or 4 fails, write nothing further. Return the whole brief in the reply under the heading `Draft: not saved to Drive`, with the reason, followed by the tracker changes you would have passed in step 5 under `Proposed tracker changes: not applied`. Do not run step 5: the saved doc is what makes a re-run safe. Never say a doc was created unless step 6 read it back.
 
 ## 3. Drive location
 
@@ -68,7 +81,7 @@ Use the tracker-update skill. Pass the owner option, Notion user ID, tracker dat
 
 ## 6. Verify and report
 
-Read the doc back once to confirm it has content. End with the doc title and its link, then the change list returned by tracker-update.
+Read the doc back once to confirm it has content. End with the doc title and its link, then the change list returned by tracker-update. Say separately what was saved, what came back only as a draft or a proposal, and which sources were skipped.
 
 ## Guardrails
 

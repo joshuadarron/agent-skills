@@ -98,7 +98,7 @@ class InvalidSkillTest(PackagingTestCase):
         self.assert_rejected("---\nname: beta\ndescription: Does a thing.\n\nBody without a closing line.\n", "never closed")
 
     def test_rejects_a_line_that_is_not_key_value(self):
-        self.assert_rejected("---\nname: beta\ndescription: Does a thing.\nthis is not yaml\n---\n\nBody.\n", "not a key: value line")
+        self.assert_rejected("---\nname: beta\ndescription: Does a thing.\nthis is not yaml\n---\n\nBody.\n", "not valid YAML")
 
     def test_rejects_a_key_the_app_does_not_accept(self):
         self.assert_rejected("---\nname: beta\ndescription: Does a thing.\nversion: 1\n---\n\nBody.\n", "'version' is not an allowed frontmatter key")

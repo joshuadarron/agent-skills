@@ -75,3 +75,9 @@ After it's created:
 ## Releasing changes
 
 Edit the skills, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skills and fails the PR if the version wasn't bumped. Merging to main publishes a `daily-brief-v<version>` release with both ZIPs attached.
+
+## Other hosts
+
+In Claude Code this collection installs as a plugin: `/plugin install daily-brief --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install daily-brief@joshuadarron-plugins`.
+
+The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. Each source needs its own connector on the host, and missing ones are skipped and named. Chat history is read only through a history tool the host offers. If the brief cannot be saved to Drive it comes back as a draft, and `tracker-update` without Notion access returns a proposed update and changes nothing. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

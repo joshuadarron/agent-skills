@@ -1,6 +1,10 @@
 ---
 name: tracker-update
 description: Apply work changes to a person's Notion task tracker in the team's standard format. Use when asked to log, update or sync work to a tracker, or when the daily-brief skill reaches its Notion step.
+compatibility: "Writing needs a Notion connector with edit access to the tracker. Without it the skill returns a proposed update and changes nothing."
+metadata:
+  write-requires: "notion"
+  fallback: "proposed-update"
 ---
 
 # Tracker Update
@@ -20,9 +24,13 @@ If a value is missing:
 - Interactive use: get the user ID with notion-get-self, and ask for the tracker URL if it was not given.
 - Unattended use (scheduled run): make no changes, and report which input was missing.
 
+## Before writing
+
+Fetch the tracker by its data source ID. If Notion is not connected, the data source cannot be fetched, or the tools cannot edit it, change nothing: return the change list from Output under the heading `Proposed update: not applied`, with the reason and the rows each change would touch.
+
 ## Standard schema
 
-Fetch the tracker schema first. It must have these properties:
+The fetched schema must have these properties:
 
 | Property | Type | Values |
 |---|---|---|
@@ -97,6 +105,10 @@ Every row touched gets exactly these two sections, in this order:
 - `## Log`: one line per day, appended at the bottom, dated YYYY-MM-DD. If the day already has a line, extend that line rather than adding a second.
 - Create both sections if the page is blank. If the page has other content, leave it alone and add the sections below it.
 - Use update_content to check items off and insert_content to append. Never rewrite or delete other content on the page.
+
+## Retrying
+
+A write that failed or timed out may still have landed. Before trying it again, fetch the row and skip whatever is already there. Never create a second row with the same Task name, add a Log line the day already has, or repeat a Next item. Retry once, then list the change as not applied.
 
 ## Guardrails
 

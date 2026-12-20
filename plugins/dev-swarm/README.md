@@ -177,6 +177,15 @@ The tests drive the CLI against throwaway git repositories. They live outside th
 
 Edit the skill, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skill and fails the PR if the version wasn't bumped. Merging to master publishes a `dev-swarm-v<version>` release with the ZIP attached.
 
+## Changes in 0.3.3
+
+Portability. No change to the script or the ledger.
+
+- The description is folded YAML. It held an unquoted `: `, which the old line matcher accepted and a YAML parser rejects.
+- The skill declares what tier 2 needs (`compatibility`, `metadata.parallel-requires`) and its fallback, and says so in the body: with no shell, worktrees or subagents it works at tier 0 when the task fits, and otherwise returns the plan and the blocker.
+- Release ZIPs are portable copies: `${CLAUDE_SKILL_DIR}` becomes `<skill-dir>` with a note on resolving it, and `allowed-tools` is left out.
+- The tests can run against an installed copy (`SWARM_SCRIPT_PATH`), which the relocation test uses.
+
 ## Changes in 0.3.2
 
 Fixes from the first measured run (F1 to F5, Dec 18; F6 not measured), each with tests that failed first.
@@ -262,3 +271,9 @@ Thanks to u/Jargster on r/ClaudeCoding for the review that prompted this release
 - Replaced revert-on-failure with reset-before-commit, which fixes re-merging a reworked branch.
 - `resume` keeps unfinished work instead of recreating worktrees.
 - Cut full suite runs for a three-task wave from 11 to 3.
+
+## Other hosts
+
+In Claude Code this collection installs as a plugin: `/plugin install dev-swarm --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install dev-swarm@joshuadarron-plugins`.
+
+The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. Tiers 2 and 3 need a shell, Python 3.9+, Git 2.31+ with worktrees and a host that can spawn subagents. Without them the skill works as one agent when the task fits, and otherwise returns a plan and the blocker. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

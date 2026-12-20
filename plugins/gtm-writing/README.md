@@ -35,3 +35,9 @@ npx skills add <this repo> --skill opinion-essay -a claude-code -g
 ## Releasing changes
 
 Edit the skill, bump `version` in `.claude-plugin/plugin.json`, and open a PR. CI validates the skill and fails the PR if the version wasn't bumped. Merging to master publishes a `gtm-writing-v<version>` release.
+
+## Other hosts
+
+In Claude Code this collection installs as a plugin: `/plugin install gtm-writing --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install gtm-writing@joshuadarron-plugins`.
+
+The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. `opinion-essay` uses web search when the host has it. Without it, it works from the evidence you supply and marks other claims `[unverified]`. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

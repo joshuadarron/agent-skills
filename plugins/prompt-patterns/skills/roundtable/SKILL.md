@@ -1,6 +1,10 @@
 ---
 name: roundtable
 description: Convene a committee of persona agents (seven standing seats plus guest seats picked per question, one subagent per seat, on mixed models) that each research independently, write memos, cross-examine each other, vote on a ballot, get a cold read, and are synthesized by a chair who reports who said what and why. Use when asked for a roundtable, committee, council, panel of experts, or board to debate a decision, strategy, plan, or document.
+compatibility: "The committee needs a host that can spawn subagents, and a web search tool for the seats' research. Without them it runs as labeled sequential analysis."
+metadata:
+  committee-requires: "subagents,web-search"
+  fallback: "sequential-labeled"
 ---
 
 # Roundtable
@@ -132,7 +136,11 @@ In the reply, or in a doc if the user asks:
 
 ## Without subagents
 
-If no agent-spawning tool is available, say so in one line. Run each seat as a separate pass in sequence with only the brief and question in view, and flag in the report that the seats' views are correlated.
+If no agent-spawning tool is available, say so in one line. Run each seat as a separate pass in sequence with only the brief and question in view. Start the report with "Sequential analysis: one agent wrote every seat, so the views are correlated."
+
+## Without web access
+
+If no search tool is available, say so in the report's first lines. Seats skip their searches, cite only the brief and the user, and mark everything else as an assumption, not a sourced fact.
 
 ## Rules
 

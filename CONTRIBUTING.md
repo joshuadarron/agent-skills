@@ -20,8 +20,10 @@ For a new plugin or a large rewrite, open an issue first so we can agree on the 
 5. Run the checks:
 
    ```
-   bash scripts/package-skills.sh plugins/<name> /tmp/dist
-   python3 -m unittest discover -s tests/scripts                             # if you touched scripts/
+   python3 -m pip install -r requirements-dev.txt                            # once
+   python3 scripts/build_skills.py build /tmp/dist                           # validates and builds every skill
+   bash scripts/package-skills.sh plugins/<name> /tmp/dist-plugin
+   python3 -m unittest discover -s tests/scripts                             # if you touched scripts/ or a SKILL.md
    python3 plugins/dev-swarm/tests/skills/dev-swarm/scripts/test_swarm.py   # if you touched dev-swarm
    ```
 
