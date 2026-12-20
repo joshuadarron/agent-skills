@@ -43,7 +43,7 @@ Run these in one chat so each step inherits the last one's context.
 ## Install in Claude Code
 
 ```
-npx skills add joshuadarron/claude-plugins --skill roundtable --skill research-team -a claude-code -g
+npx skills add joshuadarron/agent-skills --skill roundtable --skill research-team -a claude-code -g
 ```
 
 Add a `--skill` flag per skill you want. `npx skills update` pulls newer versions later.
@@ -54,6 +54,6 @@ Edit the skills, bump `version` in `.claude-plugin/plugin.json`, and open a PR. 
 
 ## Other hosts
 
-In Claude Code this collection installs as a plugin: `/plugin install prompt-patterns --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install prompt-patterns@joshuadarron-plugins`.
+In Claude Code this collection installs as a plugin: `/plugin install prompt-patterns --marketplace joshuadarron/agent-skills`, or `/plugin marketplace add joshuadarron/agent-skills` and then `/plugin install prompt-patterns@joshuadarron-agent-skills`.
 
 The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. Nine of the eleven skills need nothing but text. `roundtable` and `research-team` use subagents and web search when the host has them, and otherwise run as labeled sequential analysis. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

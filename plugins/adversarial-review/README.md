@@ -7,8 +7,8 @@ Built for code with state: orchestrators, agent workflows, CLIs that touch git o
 ## Install
 
 ```
-/plugin marketplace add joshuadarron/claude-plugins
-/plugin install adversarial-review@joshuadarron-plugins
+/plugin marketplace add joshuadarron/agent-skills
+/plugin install adversarial-review@joshuadarron-agent-skills
 ```
 
 Then: `Run an adversarial review of plugins/dev-swarm.`
@@ -92,6 +92,6 @@ First release.
 
 ## Other hosts
 
-In Claude Code this collection installs as a plugin: `/plugin install adversarial-review --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install adversarial-review@joshuadarron-plugins`.
+In Claude Code this collection installs as a plugin: `/plugin install adversarial-review --marketplace joshuadarron/agent-skills`, or `/plugin marketplace add joshuadarron/agent-skills` and then `/plugin install adversarial-review@joshuadarron-agent-skills`.
 
 The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. A full review needs a shell, Python 3.9+, Git, a host that can spawn subagents, and a second model you run yourself. Without subagents the result is labeled as a single reviewer's; without a second model's reply the report says none was added. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

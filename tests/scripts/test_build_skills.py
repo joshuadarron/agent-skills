@@ -23,7 +23,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 BUILD_SCRIPT = REPO_ROOT / "scripts" / "build_skills.py"
 VALIDATE_SCRIPT = REPO_ROOT / "scripts" / "validate_skill.py"
 PACKAGE_SCRIPT = REPO_ROOT / "scripts" / "package-skills.sh"
-MARKETPLACE_NAME = "joshuadarron-plugins"
+MARKETPLACE_NAME = "joshuadarron-agent-skills"
 SKILL_DIR_VARIABLE = "${CLAUDE_SKILL_DIR}"
 
 # The skills and their collections at the reviewed baseline (984c655). A skill
@@ -369,7 +369,7 @@ class ReleaseNotesTest(unittest.TestCase):
         completed = subprocess.run([sys.executable, str(BUILD_SCRIPT), "release-notes", "dev-swarm", "--repository", "owner/repo"], capture_output=True, text=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("| `dev-swarm` | parallel: shell, python3, git, worktrees, subagents | single-agent |", completed.stdout)
-        self.assertIn("/plugin install dev-swarm@joshuadarron-plugins", completed.stdout)
+        self.assertIn("/plugin install dev-swarm@joshuadarron-agent-skills", completed.stdout)
         self.assertIn("not tested by this project", completed.stdout)
         self.assertIn("It grants no tools", completed.stdout)
         self.assertNotIn("\u2014", completed.stdout)

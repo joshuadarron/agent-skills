@@ -328,7 +328,7 @@
     </g>
   </g>
 
-  <text x="600" y="262" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="64" font-weight="500" fill="#ffffff" letter-spacing="-0.5">claude-plugins</text>
+  <text x="600" y="262" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="64" font-weight="500" fill="#ffffff" letter-spacing="-0.5">agent-skills</text>
   <text x="600" y="302" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="500" fill="#a7f3d0" letter-spacing="3.2">DETERMINISTIC-FIRST SKILLS AND PLUGINS FOR CLAUDE CODE</text>
   <line x1="300" y1="328" x2="900" y2="328" stroke="#34d399" stroke-width="1" opacity="0.30"/>
   <g font-family="ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="12" font-weight="500" fill="#d1fae5" letter-spacing="1.2" opacity="0.62">
