@@ -103,11 +103,11 @@ Teal steps are `swarm.py`, purple are worker subagents, coral is the reviewer su
 ## Install in Claude Code
 
 ```
-/plugin marketplace add joshuadarron/claude-plugins
-/plugin install dev-swarm@joshuadarron-plugins
+/plugin marketplace add joshuadarron/agent-skills
+/plugin install dev-swarm@joshuadarron-agent-skills
 ```
 
-Or: `npx skills add joshuadarron/claude-plugins --skill dev-swarm -a claude-code -g`
+Or: `npx skills add joshuadarron/agent-skills --skill dev-swarm -a claude-code -g`
 
 Works alongside the `dev-standards` plugin: the reviewer applies `pr-review` and `code-taste` when they are installed.
 
@@ -274,6 +274,6 @@ Thanks to u/Jargster on r/ClaudeCoding for the review that prompted this release
 
 ## Other hosts
 
-In Claude Code this collection installs as a plugin: `/plugin install dev-swarm --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install dev-swarm@joshuadarron-plugins`.
+In Claude Code this collection installs as a plugin: `/plugin install dev-swarm --marketplace joshuadarron/agent-skills`, or `/plugin marketplace add joshuadarron/agent-skills` and then `/plugin install dev-swarm@joshuadarron-agent-skills`.
 
 The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. Tiers 2 and 3 need a shell, Python 3.9+, Git 2.31+ with worktrees and a host that can spawn subagents. Without them the skill works as one agent when the task fits, and otherwise returns a plan and the blocker. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

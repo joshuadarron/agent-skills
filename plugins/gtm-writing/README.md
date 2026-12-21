@@ -38,6 +38,6 @@ Edit the skill, bump `version` in `.claude-plugin/plugin.json`, and open a PR. C
 
 ## Other hosts
 
-In Claude Code this collection installs as a plugin: `/plugin install gtm-writing --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install gtm-writing@joshuadarron-plugins`.
+In Claude Code this collection installs as a plugin: `/plugin install gtm-writing --marketplace joshuadarron/agent-skills`, or `/plugin marketplace add joshuadarron/agent-skills` and then `/plugin install gtm-writing@joshuadarron-agent-skills`.
 
 The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. `opinion-essay` uses web search when the host has it. Without it, it works from the evidence you supply and marks other claims `[unverified]`. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

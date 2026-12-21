@@ -5,8 +5,8 @@ Two skills. `code-taste` is the coding standard: code that reads top to bottom w
 ## Install
 
 ```
-/plugin marketplace add joshuadarron/claude-plugins
-/plugin install dev-standards@joshuadarron-plugins
+/plugin marketplace add joshuadarron/agent-skills
+/plugin install dev-standards@joshuadarron-agent-skills
 ```
 
 ## What pr-review needs
@@ -39,6 +39,6 @@ The tests run `checks.sh` against a stub `gh`. They never reach GitHub.
 
 ## Other hosts
 
-In Claude Code this collection installs as a plugin: `/plugin install dev-standards --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install dev-standards@joshuadarron-plugins`.
+In Claude Code this collection installs as a plugin: `/plugin install dev-standards --marketplace joshuadarron/agent-skills`, or `/plugin marketplace add joshuadarron/agent-skills` and then `/plugin install dev-standards@joshuadarron-agent-skills`.
 
 The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. `code-taste` needs nothing but text. `pr-review` needs a shell and `gh`; without them it gives a limited review with no verdict. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

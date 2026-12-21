@@ -78,6 +78,6 @@ Edit the skills, bump `version` in `.claude-plugin/plugin.json`, and open a PR. 
 
 ## Other hosts
 
-In Claude Code this collection installs as a plugin: `/plugin install daily-brief --marketplace joshuadarron/claude-plugins`, or `/plugin marketplace add joshuadarron/claude-plugins` and then `/plugin install daily-brief@joshuadarron-plugins`.
+In Claude Code this collection installs as a plugin: `/plugin install daily-brief --marketplace joshuadarron/agent-skills`, or `/plugin marketplace add joshuadarron/agent-skills` and then `/plugin install daily-brief@joshuadarron-agent-skills`.
 
 The release ZIPs are portable Agent Skills folders, one skill each, for hosts other than Claude Code. Each source needs its own connector on the host, and missing ones are skipped and named. Chat history is read only through a history tool the host offers. If the brief cannot be saved to Drive it comes back as a draft, and `tracker-update` without Notion access returns a proposed update and changes nothing. Steps for each host, and what has and has not been tested: [docs/hosts.md](../../docs/hosts.md). Only Claude Code has been tested so far.

@@ -1,6 +1,6 @@
 {
-  "name": "joshuadarron-plugins",
-  "description": "Joshua's Claude Code plugins",
+  "name": "joshuadarron-agent-skills",
+  "description": "Joshua's agent skills and Claude Code plugins",
   "owner": {
     "name": "Joshua Phillips"
   },

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="claude-plugins" width="100%"/>
+  <img src="assets/banner.svg" alt="agent-skills" width="100%"/>
 </p>
 
 <div align="center">
@@ -9,23 +9,47 @@ _The Claude Code skills I use every day, built so that scripts do the mechanical
 </div>
 
 <p align="center">
-  <a href="https://github.com/joshuadarron/claude-plugins/actions/workflows/release-skills.yml"><img src="https://img.shields.io/github/actions/workflow/status/joshuadarron/claude-plugins/release-skills.yml?branch=master&label=release&logo=githubactions&logoColor=white" alt="Release"/></a>
+  <a href="https://github.com/joshuadarron/agent-skills/actions/workflows/release-skills.yml"><img src="https://img.shields.io/github/actions/workflow/status/joshuadarron/agent-skills/release-skills.yml?branch=master&label=release&logo=githubactions&logoColor=white" alt="Release"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"/></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-34d399.svg" alt="PRs welcome"/></a>
 </p>
 
-## Install
+## Quick start
+
+Pick your agent. Every skill is a plain [Agent Skills](https://agentskills.io/specification) folder, so the same repo serves all three. Only Claude Code is tested so far; [docs/hosts.md](docs/hosts.md) has the full steps and test status for each host.
+
+### Claude Code (Anthropic)
 
 Two commands, inside Claude Code:
 
 ```
-/plugin marketplace add joshuadarron/claude-plugins
-/plugin install dev-swarm@joshuadarron-plugins
+/plugin marketplace add joshuadarron/agent-skills
+/plugin install dev-swarm@joshuadarron-agent-skills
 ```
 
 Swap `dev-swarm` for any plugin in the table below. If a skill does not show up, run `/reload-plugins` or restart Claude Code.
 
-Then just ask. Skills trigger from plain language:
+### Codex (OpenAI)
+
+```
+npx skills add joshuadarron/agent-skills --skill rival-test -a codex -g
+```
+
+The skill lands in `~/.agents/skills`. Run `/skills` to see it, or type `$rival-test` to call it by name.
+
+### Gemini (Google)
+
+```
+npx skills add joshuadarron/agent-skills --skill rival-test -a antigravity -g
+```
+
+This targets Antigravity CLI, which replaced Gemini CLI in June 2026. Call the skill with `/rival-test`. If you are still on Gemini CLI, use `-a gemini-cli` and check with `/skills list`.
+
+For Codex and Gemini, add a `--skill` flag per skill you want and drop `-g` to install into the current project only. `dev-swarm`, `adversarial-review` and `pr-review` run scripts, so install those from the [Releases](https://github.com/joshuadarron/agent-skills/releases) ZIPs instead, as [docs/hosts.md](docs/hosts.md) describes.
+
+### Then just ask
+
+Skills trigger from plain language:
 
 ```
 Use dev-swarm to add rate limiting to the API.
@@ -51,17 +75,17 @@ Each plugin folder has its own README with details.
 **From a shell**, without opening Claude Code:
 
 ```
-claude plugin marketplace add joshuadarron/claude-plugins
-claude plugin install dev-swarm@joshuadarron-plugins
+claude plugin marketplace add joshuadarron/agent-skills
+claude plugin install dev-swarm@joshuadarron-agent-skills
 ```
 
 **One skill only**, no plugin:
 
 ```
-npx skills add joshuadarron/claude-plugins --skill rival-test -a claude-code -g
+npx skills add joshuadarron/agent-skills --skill rival-test -a claude-code -g
 ```
 
-**In the Claude app** (no Claude Code): download a skill's ZIP from [Releases](https://github.com/joshuadarron/claude-plugins/releases), then open Plugins in the sidebar, click Add, then Upload plugin. If your sidebar still shows Customize, use Customize > Skills > + > Create skill > Upload a skill. Code execution must be on (Settings > Capabilities). `dev-swarm`, `adversarial-review` and `pr-review` need a shell and git, which the app does not have, so there they can only run their fallbacks.
+**In the Claude app** (no Claude Code): download a skill's ZIP from [Releases](https://github.com/joshuadarron/agent-skills/releases), then open Plugins in the sidebar, click Add, then Upload plugin. If your sidebar still shows Customize, use Customize > Skills > + > Create skill > Upload a skill. Code execution must be on (Settings > Capabilities). `dev-swarm`, `adversarial-review` and `pr-review` need a shell and git, which the app does not have, so there they can only run their fallbacks.
 
 **On other hosts** (ChatGPT, Codex, Gemini CLI, your own API client): the same ZIPs are portable [Agent Skills](https://agentskills.io/specification) folders. [docs/hosts.md](docs/hosts.md) has the steps for each host and says plainly what was tested. So far that is Claude Code only.
 

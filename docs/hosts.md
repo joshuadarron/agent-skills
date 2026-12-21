@@ -1,6 +1,6 @@
 # Installing on each host
 
-Every skill here is a folder in the [Agent Skills format](https://agentskills.io/specification): a `SKILL.md` with `name` and `description`, plus any scripts and references it needs. Claude Code installs the folders straight from this repository as plugins. Every other host gets the portable copies, either as ZIPs from [Releases](https://github.com/joshuadarron/claude-plugins/releases) or built locally:
+Every skill here is a folder in the [Agent Skills format](https://agentskills.io/specification): a `SKILL.md` with `name` and `description`, plus any scripts and references it needs. Claude Code installs the folders straight from this repository as plugins. Every other host gets the portable copies, either as ZIPs from [Releases](https://github.com/joshuadarron/agent-skills/releases) or built locally:
 
 ```
 python3 -m pip install -r requirements-dev.txt
@@ -40,11 +40,11 @@ Claude Code evidence, exactly as run:
 ```
 CLAUDE_CONFIG_DIR=<empty folder> claude plugin validate .
 CLAUDE_CONFIG_DIR=<empty folder> claude plugin marketplace add <path to this checkout>
-CLAUDE_CONFIG_DIR=<empty folder> claude plugin install <name>@joshuadarron-plugins     # for each of the six names
+CLAUDE_CONFIG_DIR=<empty folder> claude plugin install <name>@joshuadarron-agent-skills     # for each of the six names
 CLAUDE_CONFIG_DIR=<empty folder> claude plugin list
 ```
 
-Result: validation passed, the marketplace was added as `joshuadarron-plugins`, and `dev-standards`, `daily-brief`, `dev-swarm`, `adversarial-review`, `gtm-writing` and `prompt-patterns` each installed and showed as enabled. The profile had no sign-in, so no prompt was sent.
+Result: validation passed, the marketplace was added as `joshuadarron-agent-skills`, and `dev-standards`, `daily-brief`, `dev-swarm`, `adversarial-review`, `gtm-writing` and `prompt-patterns` each installed and showed as enabled. The profile had no sign-in, so no prompt was sent.
 
 Separately, the offline tests copy the portable `dev-swarm`, `adversarial-review` and `pr-review` folders to a path with spaces outside any project, remove every `CLAUDE_` variable, and run the two Python CLIs and `checks.sh` (against a stub `gh`) from there. That ran on Ubuntu under WSL with Python 3.14 and Git 2.53. It shows the files work after being moved. It is a fixture, not a host, and it says nothing about whether any host finds or loads them.
 
@@ -70,8 +70,8 @@ Source: [skills](https://code.claude.com/docs/en/skills), [discover plugins](htt
 - **Prerequisites:** Claude Code. For the script-backed skills: Python 3.9+, Git 2.31+, and `gh` for `pr-review`.
 - **Install:**
   ```
-  /plugin marketplace add joshuadarron/claude-plugins
-  /plugin install dev-swarm@joshuadarron-plugins
+  /plugin marketplace add joshuadarron/agent-skills
+  /plugin install dev-swarm@joshuadarron-agent-skills
   ```
   From a shell, use `claude plugin marketplace add` and `claude plugin install` with the same arguments.
 - **Invoke by name:** `/dev-swarm:dev-swarm`, or ask for the skill by name in a prompt.
@@ -79,7 +79,7 @@ Source: [skills](https://code.claude.com/docs/en/skills), [discover plugins](htt
 - **Expected:** three explanations (for a 12 year old, a smart beginner and an expert), each with an example, and a closing analogy.
 - **Script check:** in any git repository, `Use dev-swarm to fix a typo in the README.` Expected: it states tier 0 with a one-line reason and makes the edit itself, with no worktrees.
 - **Troubleshooting:** run `/reload-plugins` or restart. `claude plugin list` shows what is installed and enabled. `claude plugin validate .` in a checkout checks the manifests.
-- **Remove:** `claude plugin uninstall dev-swarm`, then `claude plugin marketplace remove joshuadarron-plugins` if you want the marketplace gone too.
+- **Remove:** `claude plugin uninstall dev-swarm`, then `claude plugin marketplace remove joshuadarron-agent-skills` if you want the marketplace gone too.
 
 ## Claude app
 
@@ -112,7 +112,7 @@ Source: [Build skills](https://learn.chatgpt.com/docs/build-skills), checked 202
   mkdir -p ~/.agents/skills
   unzip dev-swarm.zip -d ~/.agents/skills
   ```
-  Or: `npx skills add joshuadarron/claude-plugins --skill dev-swarm -a codex -g`. That command copies from the repository source, which still holds the Claude-only `${CLAUDE_SKILL_DIR}` in three skills. For `dev-swarm`, `adversarial-review` and `pr-review`, use the ZIP.
+  Or: `npx skills add joshuadarron/agent-skills --skill dev-swarm -a codex -g`. That command copies from the repository source, which still holds the Claude-only `${CLAUDE_SKILL_DIR}` in three skills. For `dev-swarm`, `adversarial-review` and `pr-review`, use the ZIP.
 - **Invoke by name:** `/skills`, or type `$` and the skill's name.
 - **Smoke prompt and expected result:** as for Claude Code.
 - **Troubleshooting:** restart Codex if a new skill does not appear.
@@ -120,7 +120,9 @@ Source: [Build skills](https://learn.chatgpt.com/docs/build-skills), checked 202
 
 ## Gemini CLI
 
-Source: [Gemini CLI skills](https://geminicli.com/docs/cli/skills/), last updated 2026-04-30, checked 2026-12-19. That page says Gemini CLI was replaced by Antigravity CLI on 2026-06-18, so treat these steps as legacy. Antigravity's own steps were not looked up. Not tested by this project.
+Source: [Gemini CLI skills](https://geminicli.com/docs/cli/skills/), last updated 2026-04-30, checked 2026-12-19. That page says Gemini CLI was replaced by Antigravity CLI on 2026-06-18, so treat these steps as legacy. Not tested by this project.
+
+For Antigravity CLI, the [skills CLI agent list](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) (checked 2026-12-20) gives the agent id `antigravity` and the global folder `~/.gemini/config/skills/`: `npx skills add joshuadarron/agent-skills --skill rival-test -a antigravity -g`. The [Antigravity skills page](https://antigravity.google/docs/skills) says a skill is called with `/<skill-name>`. Not tested by this project.
 
 - **Install:** `gemini skills install <path to dist/skills/<name>> --scope user`, or copy the folder into `~/.gemini/skills/` or `~/.agents/skills/`.
 - **List:** `gemini skills list`, or `/skills list` in a session.
